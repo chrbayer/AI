@@ -1,0 +1,13 @@
+{"kind": "context", "lang": "c", "std": "c99", "timeout": 120,
+ "model_files": ["lstrlib.c"],
+ "include": ["tests/lua"],
+ "sources": ["lstrlib.c", "lauxlib.c", "lapi.c", "ltablib.c", "lbaselib.c", "lutf8lib.c",
+             "tests/lua/lcode.c", "tests/lua/lcorolib.c", "tests/lua/lctype.c", "tests/lua/ldblib.c",
+             "tests/lua/ldebug.c", "tests/lua/ldo.c", "tests/lua/ldump.c", "tests/lua/lfunc.c",
+             "tests/lua/lgc.c", "tests/lua/linit.c", "tests/lua/liolib.c", "tests/lua/llex.c",
+             "tests/lua/lmathlib.c", "tests/lua/lmem.c", "tests/lua/loadlib.c", "tests/lua/lobject.c",
+             "tests/lua/lopcodes.c", "tests/lua/loslib.c", "tests/lua/lparser.c", "tests/lua/lstate.c",
+             "tests/lua/lstring.c", "tests/lua/ltable.c", "tests/lua/ltm.c", "tests/lua/lundump.c",
+             "tests/lua/lvm.c", "tests/lua/lzio.c"],
+ "tests": ["test_split.c"],
+ "defines": ["-DLUA_USE_POSIX"]}

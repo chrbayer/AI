@@ -1,0 +1,2 @@
+{"kind": "impl", "lang": "c++", "std": "c++17",
+ "model_files": ["ini.cpp"], "sources": ["ini.cpp"], "tests": ["test_ini.cpp"]}

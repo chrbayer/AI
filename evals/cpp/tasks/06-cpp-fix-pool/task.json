@@ -1,0 +1,2 @@
+{"kind": "fix", "lang": "c++", "std": "c++20", "tsan": true, "timeout": 120,
+ "model_files": ["pool.hpp", "pool.cpp"], "sources": ["pool.cpp"], "tests": ["test_pool.cpp"]}

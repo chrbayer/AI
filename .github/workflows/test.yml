@@ -10,5 +10,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install flask numpy requests pillow
-      - run: sudo apt-get install -y shellcheck
+      - run: sudo apt-get install -y shellcheck clang clang-tidy cppcheck
+      # ThreadSanitizer (evals/cpp self-test) cannot map its shadow memory with 32 bits of mmap randomness
+      - run: sudo sysctl vm.mmap_rnd_bits=28
       - run: make test

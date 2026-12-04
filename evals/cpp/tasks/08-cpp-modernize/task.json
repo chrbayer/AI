@@ -1,0 +1,3 @@
+{"kind": "refactor", "lang": "c++", "std": "c++20",
+ "model_files": ["document.hpp", "document.cpp"], "sources": ["document.cpp"], "tests": ["test_document.cpp"],
+ "forbid": ["\\bnew\\s+[\\w:(]", "\\bdelete\\s*(\\[\\s*\\]\\s*)?[\\w(*]", "\\b(malloc|calloc|realloc|free|strcpy|strncpy|strdup|strcat|memcpy)\\s*\\("]}

@@ -1,0 +1,97 @@
+[
+ {
+  "id": "dangling-index",
+  "lines": [
+   29,
+   29
+  ],
+  "desc": "index_ stores pointers into a vector; push_back reallocation leaves them dangling"
+ },
+ {
+  "id": "return-temp-ref",
+  "lines": [
+   40,
+   40
+  ],
+  "desc": "returns a reference to a temporary std::string"
+ },
+ {
+  "id": "erase-invalidate",
+  "lines": [
+   49,
+   49
+  ],
+  "desc": "erase invalidates it; ++it afterwards is UB and skips elements"
+ },
+ {
+  "id": "take-not-atomic",
+  "lines": [
+   59,
+   59
+  ],
+  "desc": "stock decremented before the check; on throw the stock stays negative"
+ },
+ {
+  "id": "unlocked-read",
+  "lines": [
+   65,
+   65
+  ],
+  "desc": "total_value reads items_ without the mutex (data race)"
+ },
+ {
+  "id": "partial-sort-n",
+  "lines": [
+   77,
+   77
+  ],
+  "desc": "n > size() makes begin()+n out of range"
+ },
+ {
+  "id": "no-virtual-dtor",
+  "lines": [
+   19,
+   22
+  ],
+  "desc": "Listener has no virtual destructor but is deleted via unique_ptr<Listener>",
+  "alt_lines": [
+   104
+  ]
+ },
+ {
+  "id": "opt-subscribe-ownership",
+  "lines": [
+   69,
+   72
+  ],
+  "optional": true,
+  "desc": "subscribe takes ownership of a raw pointer"
+ },
+ {
+  "id": "opt-parse-overflow",
+  "lines": [
+   83,
+   94
+  ],
+  "optional": true,
+  "desc": "parse_price may overflow int64 on long input"
+ },
+ {
+  "id": "opt-find-pointer-escapes",
+  "lines": [
+   32,
+   36
+  ],
+  "optional": true,
+  "desc": "find returns a pointer that escapes the lock"
+ },
+ {
+  "id": "opt-notify-under-lock",
+  "lines": [
+   97,
+   99
+  ],
+  "optional": true,
+  "desc": "listeners called with the mutex held (re-entrancy deadlock)"
+ }
+]

@@ -1,0 +1,2 @@
+{"kind": "context", "lang": "c", "std": "c99", "timeout": 120,
+ "model_files": ["cJSON.c", "cJSON.h"], "sources": ["cJSON.c"], "tests": ["test_errpos.c"]}

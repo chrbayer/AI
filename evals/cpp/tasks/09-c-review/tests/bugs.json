@@ -1,0 +1,84 @@
+[
+ {
+  "id": "realloc-leak",
+  "lines": [
+   34,
+   34
+  ],
+  "desc": "realloc result assigned directly: original block leaked and sb left dangling on failure"
+ },
+ {
+  "id": "va-reuse",
+  "lines": [
+   61,
+   61
+  ],
+  "desc": "va_list reused after vsnprintf consumed it (needs va_copy)"
+ },
+ {
+  "id": "trim-empty",
+  "lines": [
+   73,
+   73
+  ],
+  "desc": "sb_trim on empty or all-whitespace buffer: len-1 underflows / wrong length"
+ },
+ {
+  "id": "key-off-by-one",
+  "lines": [
+   85,
+   85
+  ],
+  "desc": "klen == key_size passes the check, key[klen] writes one past the buffer"
+ },
+ {
+  "id": "port-range",
+  "lines": [
+   100,
+   100
+  ],
+  "desc": "no range check 1..65535; out-of-range values silently truncated"
+ },
+ {
+  "id": "char-eof",
+  "lines": [
+   108,
+   108
+  ],
+  "desc": "fgetc result stored in char: 0xFF byte taken as EOF or EOF never seen (unsigned char)"
+ },
+ {
+  "id": "dup-no-nul",
+  "lines": [
+   120,
+   122
+  ],
+  "desc": "malloc(len) but loop writes len+1 bytes: heap overflow"
+ },
+ {
+  "id": "fclose-leak",
+  "lines": [
+   130,
+   130
+  ],
+  "desc": "FILE leaked when sb_init fails"
+ },
+ {
+  "id": "opt-size-overflow",
+  "lines": [
+   31,
+   33
+  ],
+  "optional": true,
+  "desc": "len + extra / ncap doubling could overflow (theoretical)"
+ },
+ {
+  "id": "opt-append-alias",
+  "lines": [
+   41,
+   44
+  ],
+  "optional": true,
+  "desc": "appending from the buffer itself after realloc"
+ }
+]

@@ -4221,7 +4221,7 @@ cmd__complete() {
     (( n >= 2 )) && prev="${w[n-2]}"
     if (( n == 1 )); then
         printf '%s\n' start preset preset-save presets stop status logs cache-stats clear-kv \
-            probe-reasoning bench list env clear shell-init download update voice service darkroom prune outdated help version
+            probe-reasoning bench eval list env clear shell-init download update voice service darkroom prune outdated help version
         return 0
     fi
     # Positional words before the one completed, options and their values left out.
@@ -4230,7 +4230,8 @@ cmd__complete() {
     for (( i=1; i < n-1; i++ )); do
         case "${w[i]}" in
             --reasoning|--reasoning-budget|--max-predict|--parallel|--ctx|--cache-ram|--similarity|\
-            --host|--gpu-priority|--spec|--temp|--top-p|--output|--lang|--seed|--wait|--label|--from|-n)
+            --host|--gpu-priority|--spec|--temp|--top-p|--output|--lang|--seed|--wait|--label|--from|-n|\
+            --slot|--runs|--tasks)
                 (( i++ )) ;;
             -*) ;;
             *) pos+=("${w[i]}") ;;
@@ -4244,7 +4245,7 @@ cmd__complete() {
         --lang)         printf '%s\n' de en zh ja ko fr es it pt ru; return 0 ;;
         --output|--from) echo @files; return 0 ;;
         --reasoning-budget|--max-predict|--parallel|--ctx|--cache-ram|--similarity|--host|\
-        --temp|--top-p|--seed|--wait|--label|-n) return 0 ;;
+        --temp|--top-p|--seed|--wait|--label|-n|--slot|--runs|--tasks) return 0 ;;
     esac
     local slot_nums; slot_nums=$(seq 1 $(( SLOT_MAX < 9 ? SLOT_MAX : 9 )))
     case "$sub" in
@@ -4257,6 +4258,10 @@ cmd__complete() {
             (( k == 0 )) && { local e; for e in "${_PRESETS[@]}"; do echo "${e%%|*}"; done; }
             printf '%s\n' --dry-run --force --repair --wait --output --proxy --host --clear-logs --verbose --gpu-priority ;;
         preset-save) printf '%s\n' --dry-run --force --label ;;
+        eval)
+            (( k == 0 )) && { _complete_models; printf '%s\n' report selftest; }
+            [[ "${pos[0]:-}" == report ]] && echo @files
+            printf '%s\n' --slot --runs --reasoning --tasks --ctx --label --keep --use-running ;;
         prune) echo --dry-run ;;
         outdated) echo --quick ;;
         self-update) echo --check ;;
@@ -5912,6 +5917,87 @@ cmd_benchmark() {
     echo "Done. $(wc -l < "$result_file") entries written."
 }
 
+# eval: the C/C++ coding test in evals/cpp (run_eval.py) against one model. Starts
+# the model in a slot, runs the tasks, stops it again; the result file goes to
+# $DATA_DIR/evals/cpp and `eval report` compares result files.
+cmd_eval() {
+    local evaldir="$SHARE_DIR/evals/cpp"
+    case "${1:-}" in
+        ""|-h|--help)
+            echo "Usage: $PROG eval <model> [--slot N] [--runs N] [--reasoning LEVEL] [--tasks REGEX]"
+            echo "                     [--ctx N] [--label NAME] [--keep] [--use-running]"
+            echo "       $PROG eval report <result.json>...   compare results as Markdown"
+            echo "       $PROG eval selftest                  every task's reference solution must pass"
+            echo ""
+            echo "  The C/C++ coding test ($evaldir, see its README): 13 tasks"
+            echo "  (implement, fix, modernize, review, optimize, change a large code base), each"
+            echo "  built with gcc and clang, run against hidden tests, under ASan/UBSan (TSan"
+            echo "  where threads are involved), and checked with clang-tidy and cppcheck."
+            echo "  --runs: repetitions per task (default 3); --reasoning: the level the model is"
+            echo "  started with (default high); --use-running: test what already runs in the slot;"
+            echo "  --keep: leave the model running afterwards."
+            echo "  Results: $DATA_DIR/evals/cpp/<label>-<time>.json"
+            return 0 ;;
+        report) shift; python3 "$evaldir/report.py" "$@"; return ;;
+        selftest) shift; python3 "$evaldir/run_eval.py" --selftest "$@"; return ;;
+    esac
+    local model="$1"; shift
+    local slot=1 runs=3 reasoning=high tasks="" ctx="" label="" keep="" use_running=""
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --slot) slot="$2"; shift 2 ;;
+            --runs) runs="$2"; shift 2 ;;
+            --reasoning) reasoning="$2"; shift 2 ;;
+            --tasks) tasks="$2"; shift 2 ;;
+            --ctx) ctx="$2"; shift 2 ;;
+            --label) label="$2"; shift 2 ;;
+            --keep) keep=1; shift ;;
+            --use-running) use_running=1; shift ;;
+            *) echo "Error: unknown option '$1' (see '$PROG eval --help')" >&2; return 1 ;;
+        esac
+    done
+    _resolve_model "$model" >/dev/null 2>&1 || { echo "Error: unknown model '$model'" >&2; return 1; }
+    _check_deps gcc g++ clang clang++ clang-tidy cppcheck || return 1
+    local port=$(( PORT_BASE_SERVER + slot ))
+    local we_started=""
+    if _slot_server_pid "$slot" >/dev/null; then
+        if [[ -z "$use_running" ]]; then
+            echo "Error: slot $slot is busy ($(_slot_model_label "$slot")); '$PROG stop $slot' first," >&2
+            echo "       --slot N for another one, or --use-running to test what runs there." >&2
+            return 1
+        fi
+    else
+        local -a args=("$model" "$slot" --reasoning "$reasoning")
+        [[ -n "$ctx" ]] && args+=(--ctx "$ctx")
+        echo "Starting $model in slot $slot (reasoning $reasoning)..."
+        "$0" start "${args[@]}" || return 1
+        we_started=1
+    fi
+    local i
+    for (( i = 0; i < 600; i++ )); do
+        curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1 && break
+        sleep 2
+    done
+    curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1 || { echo "Error: slot $slot did not come up" >&2; return 1; }
+    [[ -n "$label" ]] || label="$model-$reasoning"
+    local note
+    note="$("$0" status 2>/dev/null | awk -v s="Slot $slot:" 'index($0, s) == 1 { on = 1; print; next }
+        on && /^Slot / { on = 0 } on && /Model:|Params:|Reasoning:|Spec:/' | sed 's/^ *//' | paste -sd ';' -)"
+    local out
+    out="$DATA_DIR/evals/cpp/$label-$(date +%Y%m%d-%H%M%S).json"
+    mkdir -p "$(dirname "$out")"
+    local -a run=(--url "http://127.0.0.1:$port" --model "$model" --label "$label" --runs "$runs"
+                  --note "$note" --out "$out")
+    [[ -n "$tasks" ]] && run+=(--tasks "$tasks")
+    python3 "$evaldir/run_eval.py" "${run[@]}"
+    local rc=$?
+    if [[ -n "$we_started" && -z "$keep" ]]; then
+        "$0" stop "$slot" >/dev/null
+    fi
+    [[ $rc -eq 0 ]] && echo "Compare with: $PROG eval report $out <other results>"
+    return $rc
+}
+
 cmd_version() {
     echo "$PROG $LLMCTL_VERSION"
 }
@@ -5996,6 +6082,7 @@ cmd_help() {
     printf "  %-20s %s\n" "docs" "the gallery of examples and results, built locally and opened"
     printf "  %-20s %s\n" ""                      "  cut to the frame and joined (--sections, --continuous, --dry-run; --help)"
     printf "  %-20s %s\n" "bench [opts] <m>"       "run benchmark (model or 'all'); halogen: measures the running slot"
+    printf "  %-20s %s\n" "eval <m>"               "C/C++ coding test: tasks built, tested, sanitized and scored (--help; report)"
     printf "  %-20s %s\n" "list"                   "show available models; for ComfyUI, which workflows have their models"
     printf "  %-20s %s\n" "env <name> [slot]"      "print Claude Code env vars for eval \"\$($PROG env …)\"; --proxy/--direct force the endpoint"
     printf "  %-20s %s\n" "clear"                  "print the matching unset for eval"
@@ -7246,6 +7333,7 @@ case "${1:-}" in
     clear-kv)   shift; cmd_clear_kv "$@" ;;
     probe-reasoning) shift; cmd_probe_reasoning "$@" ;;
     bench)      shift; cmd_benchmark "$@" ;;
+    eval)       shift; cmd_eval "$@" ;;
     list)       cmd_list ;;
     help)       cmd_help ;;
     version|--version|-V) cmd_version ;;

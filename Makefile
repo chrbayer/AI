@@ -25,6 +25,7 @@ test:
 	shellcheck -S warning llmctl tests/smoke.sh completions/llmctl.bash
 	tests/smoke.sh
 	python3 tests/test_python.py
+	python3 evals/cpp/run_eval.py --selftest
 
 install:
 	install -Dm755 llmctl $(BINDIR)/llmctl
@@ -57,6 +58,11 @@ install:
 	install -Dm644 webpush.py $(LIBDIR)/webpush.py
 	install -Dm644 tts_voice_design.py $(LIBDIR)/tts_voice_design.py
 	install -Dm644 -t $(SHAREDIR)/templates templates/*
+	# the C/C++ coding test (llmctl eval): its runner, the tasks, not the results
+	rm -rf $(SHAREDIR)/evals/cpp
+	install -Dm644 -t $(SHAREDIR)/evals/cpp evals/cpp/run_eval.py evals/cpp/report.py evals/cpp/README.md
+	install -Dm644 -t $(SHAREDIR)/evals/cpp/common evals/cpp/common/*
+	cp -r evals/cpp/tasks $(SHAREDIR)/evals/cpp/tasks && chmod -R u=rwX,go=rX $(SHAREDIR)/evals/cpp/tasks
 	install -Dm644 -t $(SHAREDIR)/examples examples/*.conf examples/*.json examples/*.png
 	install -Dm644 -t $(SHAREDIR)/comfyui/workflows comfyui/workflows/*.json
 	install -Dm644 -t $(SHAREDIR)/comfyui/api comfyui/api/*.json

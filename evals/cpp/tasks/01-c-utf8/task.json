@@ -1,0 +1,2 @@
+{"kind": "impl", "lang": "c", "std": "c17",
+ "model_files": ["utf8.c"], "sources": ["utf8.c"], "tests": ["test_utf8.c"]}

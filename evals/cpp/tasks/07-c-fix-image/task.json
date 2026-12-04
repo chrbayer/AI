@@ -1,0 +1,2 @@
+{"kind": "fix", "lang": "c", "std": "c17",
+ "model_files": ["image.c"], "sources": ["image.c"], "tests": ["test_image.c"]}

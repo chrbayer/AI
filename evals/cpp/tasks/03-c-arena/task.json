@@ -1,0 +1,2 @@
+{"kind": "impl", "lang": "c", "std": "c17",
+ "model_files": ["arena.c"], "sources": ["arena.c"], "tests": ["test_arena.c"]}
