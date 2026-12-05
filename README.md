@@ -1102,6 +1102,14 @@ three gufo models the same answers and image descriptions, byte for byte,
 streamed `/v1/messages` through the proxy the same, at the same speed; measured
 again beside it (three runs, two benches each), 0.36.0's flash-gufo decoded
 prose at 39.6–43.5 t/s, so the 6 % above was the machine's, not gufo's.
+gufo 0.40.0 (the whole command line parsed in Rust, libcurl replaced by a Rust
+HTTP client, DSpark removed): llmctl's command lines run unchanged; all three
+gufo models the same answers, image descriptions and streamed `/v1/messages`,
+byte for byte (measured 2026-12-05, three runs of flash-gufo, two of the
+others, alternating with 0.37.0). Code decoding is 5–10 % faster on the two
+Flash-Next models (flash-gufo 76.7–85.1 against 72.0–76.1 t/s, flash-gufo-unc
+81.6–81.8 against 74.6–75.5), prose 2–5 % (40.3–43.5 against 38.4–41.7);
+prefill, start-up, memory and qwen-gufo the same.
 
 `flash-gufo-unc` is the uncensored Flash-Next on gufo: vmlinux's Q4 Mix of
 orcarouter's Qwen3.8-Flash-Next-Uncensored (one file, 110 GB), with the MTP
