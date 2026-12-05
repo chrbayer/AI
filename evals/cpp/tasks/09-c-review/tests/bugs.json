@@ -80,5 +80,14 @@
   ],
   "optional": true,
   "desc": "appending from the buffer itself after realloc"
+ },
+ {
+  "id": "opt-getline-error-ignored",
+  "lines": [
+   132,
+   134
+  ],
+  "optional": true,
+  "desc": "load_config treats sb_getline's -1 (error) like end of file and returns success"
  }
 ]

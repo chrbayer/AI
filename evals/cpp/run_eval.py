@@ -82,44 +82,93 @@ def chat(url, model, messages, max_tokens, timeout, extra):
 # ── answer parsing ────────────────────────────────────────────────────────────
 
 FENCE = re.compile(r"^(`{3,}|~{3,})[^\n]*\n(.*?)^\1[ \t]*$", re.S | re.M)
+FILE_INSIDE = re.compile(r"[ \t]*(?://|/\*|#)?[ \t]*File:\s*`?([\w./+-]+)`?[ \t]*(?:\*/)?[ \t]*\n", re.I)
 FILE_LINE = re.compile(r"(?:^|\n)[ \t>*#_`]*File:\s*`?([\w./+-]+)`?[*_ ]*\s*\n\s*$", re.I)
 
 
-def extract_files(text, expected):
+NAME_LINE = re.compile(r"(?:^|\n)[ \t>*#_`]*([\w./+-]+\.(?:c|h|cc|cpp|hpp|hh))[`*_ \t:]*\s*\n\s*$")
+FILE_ANY = re.compile(r"^[ \t>*#_`]*File:\s*`?([\w./+-]+)`?.*$", re.I | re.M)
+
+
+def extract_files(text, expected, notes=None):
     """{path: body} for every fenced block preceded by `File: path`; a lone block is
-    taken for the one expected file when the model forgot the File: line."""
+    taken for the one expected file when the model forgot the File: line. Deviations
+    from the asked format that are still unambiguous are accepted and listed in notes."""
+    notes = [] if notes is None else notes
     files = {}
     blocks = list(FENCE.finditer(text))
     for m in blocks:
+        body = m.group(2)
         before = text[max(0, m.start() - 300):m.start()]
         fm = FILE_LINE.search(before)
+        inner = FILE_INSIDE.match(body)
+        path = None
         if fm:
-            files[fm.group(1).lstrip("./")] = m.group(2)
+            path = fm.group(1)
+        if inner:   # "File: x" written as the first line inside the block
+            body = body[inner.end():]
+            path = path or inner.group(1)
+            notes.append("File: line inside the code block")
+        if not path:
+            nm = NAME_LINE.search(before)   # a heading or bold line naming an expected file
+            if nm and nm.group(1).lstrip("./") in expected:
+                path = nm.group(1)
+                notes.append(f"file named by a heading ({nm.group(1)}) instead of File:")
+        if not path:
+            continue
+        path = path.lstrip("./")
+        # several edit blocks for one file, each in its own fence: apply them all
+        if path in files and EDIT.search(body) and EDIT.search(files[path]):
+            files[path] += "\n" + body
+        else:
+            files[path] = body
+    # edit blocks written without any fence: "File: x" followed by SEARCH/REPLACE blocks
+    heads = list(FILE_ANY.finditer(text))
+    loose: dict = {}
+    for i, h in enumerate(heads):
+        path = h.group(1).lstrip("./")
+        if path in files or path not in expected:
+            continue
+        seg = text[h.end():heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+        loose.setdefault(path, []).extend(e.group(0) for e in EDIT.finditer(seg))
+    for path, edits in loose.items():
+        if edits:
+            files[path] = "\n".join(edits)
+            notes.append(f"edit blocks for {path} without a code fence")
     if not files and len(expected) == 1:
         code = [m for m in blocks if not m.group(0).startswith(("```json", "```text", "```sh", "```bash"))]
         if code:
             files[expected[0]] = max(code, key=lambda m: len(m.group(2))).group(2)
+            notes.append("code block without a file name")
     return files
 
 
 EDIT = re.compile(r"<{5,9} SEARCH[ \t]*\n(.*?)\n?={5,9}[ \t]*\n(.*?)\n?>{5,9} REPLACE", re.S)
 
 
-def apply_edits(original, body):
+def apply_edits(original, body, notes=None):
     """Apply SEARCH/REPLACE blocks; (new_text, error)."""
+    notes = [] if notes is None else notes
     out = original
     for m in EDIT.finditer(body):
         search, repl = m.group(1), m.group(2)
         n = out.count(search)
-        if n != 1:
-            # tolerate trailing-whitespace differences
-            pat = re.compile(r"[ \t]*\n".join(re.escape(l.rstrip()) for l in search.split("\n")))
-            hits = list(pat.finditer(out))
-            if len(hits) != 1:
-                return None, f"SEARCH block matches {n or len(hits)} times: {search[:60]!r}"
-            out = out[:hits[0].start()] + repl + out[hits[0].end():]
-        else:
+        if n == 1:
             out = out.replace(search, repl, 1)
+            continue
+        # tolerate trailing-whitespace differences, then indentation differences
+        lines = search.split("\n")
+        hits = []
+        for pat in (r"[ \t]*\n".join(re.escape(l.rstrip()) for l in lines),
+                    r"[ \t]*\n[ \t]*".join(re.escape(l.strip()) for l in lines)):
+            hits = list(re.finditer(pat, out))
+            if len(hits) == 1:
+                break
+        if len(hits) != 1:
+            return None, f"SEARCH block matches {n or len(hits)} times: {search[:60]!r}"
+        if pat != r"[ \t]*\n".join(re.escape(l.rstrip()) for l in lines):
+            notes.append("SEARCH text differs from the file in indentation")
+        out = out[:hits[0].start()] + repl + out[hits[0].end():]
     return out, None
 
 
@@ -262,7 +311,7 @@ def bench(spec, work, base_dir):
     return res
 
 
-def grade_code(spec, task_dir, files, work):
+def grade_code(spec, task_dir, files, work, notes=None):
     r: dict = {"files": sorted(files)}
     # unexpected files are ignored; only the task's model_files count
     for f in spec["model_files"]:
@@ -281,7 +330,7 @@ def grade_code(spec, task_dir, files, work):
         dst.parent.mkdir(parents=True, exist_ok=True)
         if EDIT.search(body):
             orig = dst.read_text() if dst.exists() else ""
-            new, err = apply_edits(orig, body)
+            new, err = apply_edits(orig, body, notes)
             if err:
                 r["edit_error"] = err
                 r["score"] = 0
@@ -443,12 +492,16 @@ def prompt_for(task_dir, spec):
 def grade(task_dir, spec, text, workroot):
     if spec["kind"] == "review":
         return grade_review(spec, task_dir, text)
-    files = extract_files(text, spec["model_files"])
+    notes = []
+    files = extract_files(text, spec["model_files"], notes)
     work = workroot / task_dir.name
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
-    return grade_code(spec, task_dir, files, work)
+    g = grade_code(spec, task_dir, files, work, notes)
+    if notes:
+        g["format_notes"] = sorted(set(notes))
+    return g
 
 
 def selftest(pattern, keep):
@@ -493,6 +546,29 @@ def selftest(pattern, keep):
     return ok
 
 
+def regrade(paths):
+    """Grade the stored answers again with the current grader; the file is rewritten
+    in place, the previous version kept as <file>.bak."""
+    tasks = {d.name: (d, spec) for d, spec in load_tasks(None)}
+    for p in map(Path, paths):
+        res = json.loads(p.read_text())
+        root = Path(tempfile.mkdtemp(prefix="cpp-eval-regrade-"))
+        for name, entries in res["tasks"].items():
+            if name not in tasks:
+                print(f"{p.name}: task {name} no longer exists, kept as is")
+                continue
+            d, spec = tasks[name]
+            for e in entries:
+                g = grade(d, spec, e.get("answer") or "", root / f"run{e['run']}")
+                if g["score"] != e["score"]:
+                    print(f"{p.name}: run {e['run']} {name:26s} {e['score']:5.1f} -> {g['score']:5.1f}")
+                e["score"], e["grade"], e["kind"] = g["score"], g, spec["kind"]
+        res["regraded"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        shutil.copy(p, p.with_suffix(p.suffix + ".bak"))
+        p.write_text(json.dumps(res, ensure_ascii=False, indent=1))
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--url", default="http://127.0.0.1:8001")
@@ -509,9 +585,14 @@ def main():
     ap.add_argument("--work", help="keep build directories here")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--regrade", nargs="+", metavar="RESULT.json",
+                    help="grade the stored answers of result files again (after a fix to the grader)")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(0 if selftest(a.tasks, a.keep) else 1)
+    if a.regrade:
+        regrade(a.regrade)
+        return
     label = a.label or a.model
     out = Path(a.out) if a.out else HERE / "results" / f"{label}-{time.strftime('%Y%m%d-%H%M%S')}.json"
     out.parent.mkdir(parents=True, exist_ok=True)

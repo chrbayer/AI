@@ -87,10 +87,25 @@ def main(paths):
                 v.append(u["completion_tokens"] / max(0.1, x["t_total"] - x["t_first"]))
         return mean(v)
     print("| decode t/s (mean) | " + " | ".join(fmt(decode(r)) for r in res) + " |")
+    def uncached(x):
+        # a prompt mostly served from the server's prompt cache (a repeated run) says
+        # nothing about prefill speed
+        u = x.get("usage") or {}
+        cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+        return cached < 0.5 * (u.get("prompt_tokens") or 1)
     ttft = lambda r, big: mean([x["t_first"] for e in r["tasks"].values() for x in e
-                                if (x.get("kind") == "context") == big])
+                                if (x.get("kind") == "context") == big and uncached(x)])
     print("| first token, small tasks (mean) | " + " | ".join(f"{fmt(ttft(r, False))} s" for r in res) + " |")
-    print("| first token, 28K/70K-token context tasks (mean) | " + " | ".join(f"{fmt(ttft(r, True))} s" for r in res) + " |")
+    print("| first token, 28K/70K-token context tasks (mean, not cached) | " + " | ".join(f"{fmt(ttft(r, True))} s" for r in res) + " |")
+
+    def prefill(r):
+        v = [(x.get("timings") or {}).get("prompt_per_second") or
+             ((x.get("usage") or {}).get("prompt_tokens", 0) / x["t_first"] if x.get("t_first") else None)
+             for e in r["tasks"].values() for x in e if x.get("kind") == "context" and uncached(x)]
+        return mean(v)
+    print("| prefill t/s, context tasks (mean, not cached) | " + " | ".join(fmt(prefill(r), 0) for r in res) + " |")
+    hits = lambda r: sum(not uncached(x) for x in allx(r))
+    print("| answers with the prompt mostly from cache | " + " | ".join(str(hits(r)) for r in res) + " |")
     print("| scored points per hour | " + " | ".join(
         fmt(sum(x["score"] for x in allx(r)) / max(1e-9, tot(r) / 3600), 0) for r in res) + " |")
 
