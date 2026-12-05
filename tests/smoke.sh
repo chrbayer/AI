@@ -86,6 +86,9 @@ check "status runs"                     "Slot"             -- env -i PATH="$PATH
 check "llama start builds a command"    "llama-server --model" -- "$L" start qwen 1 --print-cmd
 check "llama start takes --ctx"         "--ctx-size 4096"      -- "$L" start qwen 1 --ctx 4096 --print-cmd
 check "llama start rejects --lang"      "for speech (tts)"     -- "$L" start qwen 1 --lang de --print-cmd
+check "qwen4-moe reads its table lazily" "--load-mode mmap -ngl 99 --poll 0 --lazy-mode on" -- "$L" start qwen4-moe 1 --print-cmd
+check "qwen4-moe drafts from its MTP head" "--spec-type draft-mtp --spec-draft-n-max 2" -- "$L" start qwen4-moe 1 --print-cmd
+check "qwen4-moe --reasoning max is xhigh" "--reasoning-effort xhigh" -- "$L" start qwen4-moe 1 --reasoning max --print-cmd
 check "llama start rejects --output"    "is for comfyui"       -- "$L" start qwen 1 --output /tmp --print-cmd
 check "llama start rejects --vision"    "is for the image API" -- "$L" start qwen 1 --vision 2 --print-cmd
 check "--tunnel wants a server"          "needs the server to tunnel to" -- env LLMCTL_TUNNEL_HOST= "$L" start qwen 1 --tunnel --print-cmd

@@ -109,6 +109,8 @@ llmctl probe-reasoning [model]         # What each model's chat template support
 llmctl bench [--full] <model|all>      # Run benchmark (default: default ROCm + Vulkan)
 llmctl bench --full all                # Full test: all 8 ROCm combos + Vulkan
 llmctl bench flash                     # halogen: prefill + decode of the running slot
+llmctl eval <model> [--reasoning low]  # C/C++ coding test: quality and speed (see below)
+llmctl eval report <result.json>...    # Compare results as tables
 llmctl env <name> [slot]               # Set Claude Code env vars
 llmctl clear                           # Clear env vars
 llmctl download <model>                # Download model(s); --check: only say what is missing
@@ -538,7 +540,7 @@ and can. This is why the entry runs the larger Q8 file even though it is 4 GB
 more to read per token: on raw bandwidth Q8 is the slower choice (7.22 against
 8.07 t/s), but the better head buys back more than it costs.
 
-Only Qwen3.8 carries such a head. Qwen3.6 (`qwen-moe`) is an MTP-capable
+Qwen3.8 and Qwen4 carry such a head. Qwen3.6 (`qwen-moe`) is an MTP-capable
 architecture in llama.cpp but its GGUF contains no `nextn` tensors, and
 llama/gemma4/muse-glimmer are not MTP architectures at all.
 
@@ -603,12 +605,15 @@ despite 58 % acceptance, because a 30B draft also runs a full attention pass per
 proposal on top of its bandwidth cost. Muse therefore declares no `spec_args`, and
 the 10.7 GB file was deleted rather than kept.
 
-**Never on an MoE.** Measured on `qwen-moe`: 44.58 t/s plain against 4.55 t/s with a
-draft, a tenfold loss. An MoE reads only its active experts per token, so it is
-already fast and a draft costs more than the tokens it saves; batch-verifying N
-tokens then routes each to its own experts, widening the read instead of sharing
-it. `qwen-moe` and `gemma-moe` declare no `spec_args`, which makes `--spec on`
-refuse outright.
+**Never a separate draft model on an MoE.** Measured on `qwen-moe`: 44.58 t/s plain
+against 4.55 t/s with a draft, a tenfold loss. An MoE reads only its active experts
+per token, so it is already fast and a draft costs more than the tokens it saves;
+batch-verifying N tokens then routes each to its own experts, widening the read
+instead of sharing it. `qwen-moe` and `gemma-moe` declare no `spec_args`, which
+makes `--spec on` refuse outright. The model's own MTP head is another matter: it
+is one small layer, not a second model, and on `qwen4-moe` two drafted tokens lift
+decoding from 43.6 to 47.1 t/s on prose and 55.6 on code (three: 40.4 / 52.2),
+for ~10 % slower prefill.
 
 **Never on a vision turn.** `qwen-vl` gains on text — 25.4 t/s plain against 34-39
 with a Qwen3-0.6B draft, whose vocabulary is identical, so roughly 1.3-1.5x. Any
@@ -736,6 +741,35 @@ Two limits worth knowing:
   default), and no endpoint does. Measured on a cleared slot: of a 53-token
   prompt sent again afterwards, 52 tokens came straight back from host RAM. For a
   hard reset, start the slot with `--cache-ram 0`.
+
+### C/C++ coding test (`llmctl eval`)
+
+`evals/cpp/` is a repeatable test of how well a model writes, fixes, reviews and
+changes C and C++ code and how fast: 13 tasks, from a UTF-8 decoder and a lock-free
+ring buffer to a feature in Lua's 70K-token string library. Every answer is built
+and run against hidden tests by gcc, under clang's sanitizers and through clang-tidy
+and cppcheck, so the score is measured, not judged. Tasks, scoring and how to add
+one are in [evals/cpp/README.md](evals/cpp/README.md).
+
+```bash
+llmctl eval qwen4-moe                       # start it, 13 tasks × 3 runs, stop it
+llmctl eval flash --reasoning low --runs 1  # another model or setting
+llmctl eval report ~/.local/share/llmctl/evals/cpp/*.json
+```
+
+Results land in `~/.local/share/llmctl/evals/cpp/`, one file per run with every
+answer, so a fix to the grader can score them again (`run_eval.py --regrade`).
+The first comparison, 2026-12-05 (in `evals/cpp/results/`):
+
+| | `qwen4-moe` high | `flash` high | `qwen4-moe` low | `flash` low |
+| --- | ---: | ---: | ---: | ---: |
+| score (0–100) | 75 | **96** | 79 | 71 |
+| every hidden test passes | 58 % | **97 %** | 55 % | 36 % |
+| time per task | 237 s | 419 s | 80 s | 61 s |
+| decode / prefill (context tasks) | 51 / 820 t/s | 64 / 1870 t/s | 52 / 816 t/s | 82 / 1660 t/s |
+
+`flash` stays the coding model: `qwen4-moe` fixes bugs and reviews C as well, but
+falls behind on large contexts, optimising and C++, and fails to compile more often.
 
 ## The halogen backend
 
@@ -3173,6 +3207,7 @@ them are served by the Vulkan build — the ROCm build is opt-in per model
 (`LLAMA_ROCM_BIN`) and is what `bench` compares against.
 
 - **qwen-moe** — Qwen3.6-35B-A3B MoE uncensored, Q8_K_P, 64K ctx, mmproj available
+- **qwen4-moe** — Qwen4-35B-A3B MoE (stock), unsloth Q8_0, 256K ctx, mmproj available; needs llama.cpp v1.1.1. Its 22 GB n-gram table is read from the SSD (`--lazy-mode on`, 21 GB less memory at the same speed), its own MTP head drafts two tokens (prose 47 / code 58 t/s against 44 plain); 63 GB at start. Reasoning effort low / high / xhigh. In the [coding test](#cc-coding-test-llmctl-eval) 75 against `flash`'s 96
 - **qwen** — Qwen3.8-27B uncensored (HauhauCS), Q8_K_P, 64K ctx, mmproj available; drafts its own tokens from the MTP head in the GGUF (~2.1×), and runs `templates/qwen3.8-unc.jinja` for the uncensored system default. Replaced the 3.6-27B entry, which it supersedes outright
 - **qwen-vl** — Qwen3-VL-8B vision-language uncensored, Q8_0, 8K ctx, mmproj available
 - **muse** — Muse-Glimmer-30B abliterated aggressive (Meta base, agentic), Q8_0, 128K ctx, mmproj available

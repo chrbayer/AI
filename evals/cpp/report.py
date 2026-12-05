@@ -3,7 +3,7 @@
 
   report.py results/flash-high-*.json results/qwen4-moe-high-*.json
 """
-import json, statistics as st, sys
+import json, lzma, statistics as st, sys
 from pathlib import Path
 
 
@@ -19,7 +19,8 @@ def fmt(x, nd=1):
 def load(paths):
     out = []
     for p in paths:
-        r = json.loads(Path(p).read_text())
+        raw = Path(p).read_bytes()
+        r = json.loads(lzma.decompress(raw) if p.endswith(".xz") else raw)
         r["_path"] = p
         out.append(r)
     return out

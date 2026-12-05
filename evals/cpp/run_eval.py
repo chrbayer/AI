@@ -5,7 +5,7 @@ tasks in tasks/, build and test what it returns, score it. See README.md.
   run_eval.py --url http://127.0.0.1:8001 --model flash --label flash-high --runs 3
   run_eval.py --selftest          # every reference solution must score full marks
 """
-import argparse, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
+import argparse, lzma, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -551,7 +551,8 @@ def regrade(paths):
     in place, the previous version kept as <file>.bak."""
     tasks = {d.name: (d, spec) for d, spec in load_tasks(None)}
     for p in map(Path, paths):
-        res = json.loads(p.read_text())
+        xz = p.suffix == ".xz"
+        res = json.loads(lzma.decompress(p.read_bytes()) if xz else p.read_text())
         root = Path(tempfile.mkdtemp(prefix="cpp-eval-regrade-"))
         for name, entries in res["tasks"].items():
             if name not in tasks:
@@ -565,7 +566,11 @@ def regrade(paths):
                 e["score"], e["grade"], e["kind"] = g["score"], g, spec["kind"]
         res["regraded"] = time.strftime("%Y-%m-%d %H:%M:%S")
         shutil.copy(p, p.with_suffix(p.suffix + ".bak"))
-        p.write_text(json.dumps(res, ensure_ascii=False, indent=1))
+        data = json.dumps(res, ensure_ascii=False, indent=1)
+        if xz:
+            p.write_bytes(lzma.compress(data.encode(), preset=9))
+        else:
+            p.write_text(data)
         shutil.rmtree(root, ignore_errors=True)
 
 
