@@ -2681,6 +2681,16 @@ cmd_presets() {
 # it is this start's. (Reading only what came after the old log's size, as
 # once, skipped the line whenever the new log outgrew a small old one before
 # the first look: qwen-vl's 3 KB, loaded in 3 s, then never 'listening'.)
+# Whether a server log (on stdin) announces that the server listens on $1:
+# llama-server, gufo, halogen (uvicorn, once the engine behind it answers),
+# ComfyUI (the address of its web UI), tts and audio.cpp.
+_log_says_listening() {
+    local port="$1"
+    # Not tied to who says it: llama.cpp has renamed the function that logs the
+    # line ("llama_server:", since v1.1 "server_on_li:"); the port is what counts.
+    grep -Eq "listening on https?://[^[:space:]]*:${port}([^0-9]|\$)|Uvicorn running on http://|To see the GUI go to: https?://[^[:space:]]*:${port}([^0-9]|\$)"
+}
+
 _wait_for_slot() {
     local slot="$1" limit="$2"
     local port=$(( PORT_BASE_SERVER + slot ))
@@ -2693,7 +2703,7 @@ _wait_for_slot() {
 
         # halogen: uvicorn announces the API once the engine behind it answers.
         # ComfyUI: the address of its web UI, once the server is up.
-        if grep -Eq "(llama_server:|server is) listening on http://[^[:space:]]*:${port}([^0-9]|\$)|Uvicorn running on http://|To see the GUI go to: https?://[^[:space:]]*:${port}([^0-9]|\$)|tts_server listening on http://[^[:space:]]*:${port}([^0-9]|\$)|audiocpp_server listening on http://[^[:space:]]*:${port}([^0-9]|\$)" <<< "$fresh"; then
+        if _log_says_listening "$port" <<< "$fresh"; then
             echo "  loaded after ${waited}s — listening on :$port"
             return 0
         fi
@@ -2878,6 +2888,7 @@ cmd_preset() {
             if [[ "$dry_run" == true ]]; then
                 echo "  (dry run) $PROG start ${e_model[i]} $sl ${e_flags[i]}"
             elif ( cmd_start "${e_model[i]}" "$sl" "${flags[@]}" ) && _wait_for_slot "$sl" "$wait_limit"; then
+                _record_footprint "$sl"
                 echo "$_p_name" > "$PID_DIR/preset-${sl}"
             else
                 # Keep the claim, so the next round tries again.
@@ -3237,13 +3248,22 @@ _gtt_used_bytes()  { local d; d=$(_gtt_card); cat "$d/mem_info_gtt_used" 2>/dev/
 
 # Write down what the slot's server holds now, under its command line. Below
 # 256 MiB it has not loaded anything worth recording.
+#
+# Right after the load (preset) is the value that counts: what a start needs.
+# Later it swings with use — gufo's weights in RAM grow by several GiB as
+# requests touch them — so with "if-new" (status) it is written only for a
+# command not yet measured, and only once the server has finished loading.
 _record_footprint() {
-    local slot="$1" pid mib key label
+    local slot="$1" mode="${2:-}" pid mib key label
     pid=$(_slot_server_pid "$slot") || return 0
     _read_argv "$pid" || return 0
+    key=$(_footprint_key "${_ARGV[*]}")
+    if [[ "$mode" == if-new ]]; then
+        grep -q "^$key	" "$FOOTPRINT_FILE" 2>/dev/null && return 0
+        _log_says_listening "$(( PORT_BASE_SERVER + slot ))" < "$LOG_DIR/server-${slot}.log" 2>/dev/null || return 0
+    fi
     mib=$(_slot_gpu_mib "$slot") || return 0
     (( mib >= 256 )) || return 0
-    key=$(_footprint_key "${_ARGV[*]}")
     label=$(_slot_model_label "$slot")
     mkdir -p "$STATE_DIR"
     { grep -v "^$key	" "$FOOTPRINT_FILE" 2>/dev/null
@@ -4171,9 +4191,10 @@ cmd_status() {
             _read_argv "$server_pid" && _is_tts_argv && kind="tts         "
             _read_argv "$server_pid" && _is_audiocpp_argv && kind="audiocpp    "
             echo "Slot $slot: $kind (PID: $server_pid) on :$port_server$preset_note"
-            # A loaded server's footprint, for preset's memory balance. Not
-            # ComfyUI's: it swings with every workflow; preset records it idle.
-            [[ "$kind" != comfyui* ]] && _record_footprint "$slot"
+            # A loaded server's footprint, for preset's memory balance, when
+            # none is known yet. Not ComfyUI's: it swings with every workflow;
+            # preset records it idle.
+            [[ "$kind" != comfyui* ]] && _record_footprint "$slot" if-new
             _describe_server "$server_pid" "$indent"
             echo "${indent}Log: tail -f $LOG_DIR/server-${slot}.log"
             found=1

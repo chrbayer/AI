@@ -1866,7 +1866,8 @@ class WaitForSlot(unittest.TestCase):
     def wait(self, log_text, limit=2):
         import subprocess
         src = (ROOT / "llmctl").read_text()
-        fn = re.search(r"^_wait_for_slot\(\) \{\n.*?^\}$", src, re.M | re.S)[0]
+        fn = "\n".join(re.search(rf"^{f}\(\) \{{\n.*?^\}}$", src, re.M | re.S)[0]
+                       for f in ("_log_says_listening", "_wait_for_slot"))
         with tempfile.TemporaryDirectory() as d:
             Path(d, "server-3.log").write_text(log_text)
             return subprocess.run(["bash", "-c", f"PORT_BASE_SERVER=8000 LOG_DIR={d} PID_DIR={d}\n{fn}\n"
@@ -1878,6 +1879,11 @@ class WaitForSlot(unittest.TestCase):
         r = self.wait(header + "0.02.920.013 I srv  llama_server: listening on http://127.0.0.1:8003\n" + "x\n" * 900)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("loaded after 0s", r.stdout)
+
+    def test_llama_cpp_v1_1_line_counts(self):
+        # llama.cpp v1.1 logs it from another function
+        r = self.wait("0.00.420.399 I srv  server_on_li: listening on http://127.0.0.1:8003\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_another_port_does_not_count(self):
         r = self.wait("0.02.920.013 I srv  llama_server: listening on http://127.0.0.1:80031\n", limit=1)

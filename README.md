@@ -324,7 +324,10 @@ and sliding-window layers, cache types, drafts and projectors make a formula
 unreliable. Once a slot has loaded, what its server holds on the GPU (from its
 DRM fdinfo; for halogen, which runs alone, the GTT total) is written to
 `~/.local/state/llmctl/footprints.tsv` under its exact start command. `preset`
-records it after each load and `status` refreshes it. A command never measured
+records it after each load; `status` records it only for a command not yet
+measured, once the server has loaded — later the value grows with use (gufo's
+weights in RAM by several GiB) and would make the check stricter than the start
+needs. A command never measured
 counts with the size of the files it loads — a lower bound, and marked as one;
 halogen counts ~98 GiB until measured. The budget is the GTT pool minus what
 other programs hold on the GPU and 2 GiB of headroom. When the set does not fit,
