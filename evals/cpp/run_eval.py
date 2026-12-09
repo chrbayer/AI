@@ -97,8 +97,11 @@ def extract_files(text, expected, notes=None):
     notes = [] if notes is None else notes
     files = {}
     blocks = list(FENCE.finditer(text))
+    prev_end, prev_path = None, None   # the block before, when it held edits for a file
     for m in blocks:
         body = m.group(2)
+        follows = prev_end is not None and not text[prev_end:m.start()].strip()
+        last, prev_end, prev_path = prev_path, m.end(), None
         before = text[max(0, m.start() - 300):m.start()]
         fm = FILE_LINE.search(before)
         inner = FILE_INSIDE.match(body)
@@ -114,6 +117,10 @@ def extract_files(text, expected, notes=None):
             if nm and nm.group(1).lstrip("./") in expected:
                 path = nm.group(1)
                 notes.append(f"file named by a heading ({nm.group(1)}) instead of File:")
+        if not path and follows and last and EDIT.search(body):
+            # more edit blocks right after a file's, in a fence of their own
+            path = last
+            notes.append(f"edit blocks for {last} continued in a fence without File:")
         if not path:
             continue
         path = path.lstrip("./")
@@ -122,6 +129,8 @@ def extract_files(text, expected, notes=None):
             files[path] += "\n" + body
         else:
             files[path] = body
+        if EDIT.search(body):
+            prev_path = path
     # edit blocks written without any fence: "File: x" followed by SEARCH/REPLACE blocks
     heads = list(FILE_ANY.finditer(text))
     loose: dict = {}
