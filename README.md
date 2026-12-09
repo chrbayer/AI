@@ -1152,6 +1152,15 @@ faster and steadier (1903–1942 against 1610–1928 t/s at 26K, 1926–2035 aga
 1816–1951 at 6.6K), qwen-halogen writes code a little faster (52.5–53.0
 against 51.2–51.6 t/s); decode, sampled decode, short replies, follow-ups,
 images, start-up and memory the same.
+gufo 0.41.0 (Qwen4-35B-A3B and DeepSeek V4.1 Flash added, Flash-Next on the
+engine it now shares with Qwen4, its n-gram table read through the page cache
+instead of with O_DIRECT): all three gufo models the same answers, image
+descriptions and streamed `/v1/messages`, byte for byte (measured 2026-12-09,
+three runs of flash-gufo, two of the others, alternating with 0.40.0).
+flash-gufo and flash-gufo-unc read short prompts 3–7 % faster (1366–1465
+against 1300–1374 t/s at 850 tokens), the rest the same. qwen-gufo decodes
+5 % slower in both runs (prose 16.1–16.3 against 17.0–17.4, code 36.1–38.0
+against 39.0–39.2 t/s), its prefill the same; it holds 0.9 GiB less in RAM.
 
 `flash-gufo-unc` is the uncensored Flash-Next on gufo: vmlinux's Q4 Mix of
 orcarouter's Qwen3.8-Flash-Next-Uncensored (one file, 110 GB), with the MTP

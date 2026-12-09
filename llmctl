@@ -3279,7 +3279,8 @@ _lookup_footprint() {
 
 # What of a GGUF (all its parts, when split) gufo keeps in memory, and what it
 # leaves on the SSD — Flash-Next's n-gram table (per_layer_token_embd), read
-# with O_DIRECT: "resident ngram" in bytes, from the tensor table in the
+# row by row (0.41 through the page cache, which can give it back; before with
+# O_DIRECT): "resident ngram" in bytes, from the tensor table in the
 # headers. Without python3 or a readable header: the files' size, nothing out.
 _gguf_resident_bytes() {
     local -a parts=("$1")
@@ -3399,7 +3400,7 @@ _estimate_cmd_mib() {
     # ~2 GiB per 32K tokens of context. Measured with Qwen3.8-27B Q8 and
     # DFlash2, two sessions: 41 / 45 / 54 / 68 GiB at 32K / 64K / 128K / 256K.
     # Flash-Next is read differently: its n-gram table stays on the SSD (read
-    # with O_DIRECT, outside the page cache), and its state per session is
+    # row by row, since 0.41 through the page cache), and its state per session is
     # smaller — ~8 GiB of working memory and snapshot cache, ~0.9 GiB per 32K
     # and session. Measured with the unsloth UD-Q4_K_XL and its MTP head, two
     # sessions: 94 / 101 GiB at 128K / 256K.
