@@ -762,17 +762,20 @@ llmctl eval report ~/.local/share/llmctl/evals/cpp/*.json
 
 Results land in `~/.local/share/llmctl/evals/cpp/`, one file per run with every
 answer, so a fix to the grader can score them again (`run_eval.py --regrade`).
-The first comparison, 2026-12-05 (in `evals/cpp/results/`):
+The results so far (in `evals/cpp/results/`, scored again 2026-12-09 after a
+grader fix that lifted qwen4's cJSON runs from 34 to 96):
 
-| | `qwen4-moe` high | `flash` high | `qwen4-moe` low | `flash` low |
-| --- | ---: | ---: | ---: | ---: |
-| score (0–100) | 75 | **96** | 79 | 71 |
-| every hidden test passes | 58 % | **97 %** | 55 % | 36 % |
-| time per task | 237 s | 419 s | 80 s | 61 s |
-| decode / prefill (context tasks) | 51 / 820 t/s | 64 / 1870 t/s | 52 / 816 t/s | 82 / 1660 t/s |
+| | `qwen4-halogen` high | `qwen4-moe` high | `flash` high | `qwen4-moe` low | `flash` low |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| score (0–100) | 87 | 80 | **96** | 84 | 71 |
+| every hidden test passes | 73 % | 64 % | **97 %** | 64 % | 36 % |
+| time per task | **110 s** | 237 s | 419 s | 80 s | 61 s |
+| decode / prefill (context tasks) | **128 / 3460 t/s** | 51 / 820 t/s | 64 / 1870 t/s | 52 / 816 t/s | 82 / 1660 t/s |
 
-`flash` stays the coding model: `qwen4-moe` fixes bugs and reviews C as well, but
-falls behind on large contexts, optimising and C++, and fails to compile more often.
+`flash` stays the coding model: Qwen4 fixes bugs and reviews C as well and holds
+up on cJSON's 28K context, but falls behind on optimising and C++, and more of
+its answers do not compile. On halogen it scores as well as on llama.cpp
+(within the spread of three runs) in half the time.
 
 ## The halogen backend
 
@@ -781,7 +784,8 @@ A models.conf entry with `_model_backend="halogen"` runs
 instead of llama-server: a closed-source engine for one model family
 (Qwen3.8-Flash-Next, 125B MoE) on Strix Halo, shipped as a container and
 reading its own `.hgn` weights. Since 0.21 the same image also runs the dense
-[Qwen3.8-27B](#qwen38-27b-on-halogen-qwen-halogen). The slot model stays the same — `start`, `stop`,
+[Qwen3.8-27B](#qwen38-27b-on-halogen-qwen-halogen), since 0.22
+[Qwen4-35B-A3B](#qwen4-35b-a3b-on-halogen-qwen4-halogen). The slot model stays the same — `start`, `stop`,
 `status`, `env`, `preset`, `preset-save` all work — with these differences:
 
 - **It runs in podman.** The server PID is the `podman run` client (its argv is
@@ -920,7 +924,7 @@ default (20) — 0 does not prevent the stalls.
 
 `qwen-halogen` runs the stock (not uncensored) Qwen3.8-27B from
 [peonist-ai/halogen-qwen3.8-27b-ht4](https://huggingface.co/peonist-ai/halogen-qwen3.8-27b-ht4)
-on halogen-flash-server 0.21, the image `flash` runs: the server picks the
+on halogen-flash-server (0.21 on), the image `flash` runs: the server picks the
 engine from the checkpoint it is given. About 4 bits a weight (12.8 GiB) with
 the model's MTP draft head; `--mmproj` loads the vision tower beside it. The
 options are the ones above. Two requests at once run without drafting (the
@@ -941,6 +945,32 @@ Measured 2026-11-28, two runs each, greedy, thinking off:
 
 The five test answers came out as right, Faust I's ending right where 0.1.4
 had it wrong; sampled decoding (T 0.7 / 1.0) 26–28 t/s prose, 40–51 code.
+
+### Qwen4-35B-A3B on halogen (`qwen4-halogen`)
+
+`qwen4-halogen` runs the stock Qwen4-35B-A3B from
+[peonist-ai/halogen-qwen4-35b-a3b-ht4](https://huggingface.co/peonist-ai/halogen-qwen4-35b-a3b-ht4)
+on halogen-flash-server 0.22, the image `flash` runs: the checkpoint (about 4
+bits a weight, 18.4 GB), its n-gram lookup table beside it (20.5 GB, read
+through the page cache), the draft head v2 and, with `--mmproj`, the vision
+tower. Requests that send no temperature are sampled with the model card's
+thinking settings. Measured 2026-12-09 against `qwen4-moe` (unsloth Q8_0 on
+llama.cpp v1.1.1, MTP), two runs each, alternating, greedy, thinking off:
+
+| | `qwen4-halogen` | `qwen4-moe` |
+| --- | --- | --- |
+| prefill 850 / 6.6K / 26K tokens | **2920 / 3620 / 3275** | 929 / 1210 / 1005 |
+| decode prose / code (t/s) | **97 / 138** | 44 / 59 |
+| sampled decode prose / code (t/s) | **84–89 / 123–135** | 41–45 / 59–61 |
+| short replies / follow-ups' first token | **107 / 143 ms** | 252 / 352 ms |
+| a picture, first / again | **2.0 / 1.3 s** | 5.3 / 4.2 s |
+| memory | **~34 GiB** (18.0 pinned, 15.6 GTT) | ~63 GB at start |
+| C/C++ coding test, `--reasoning high` | 87 in 110 s a task | 80 in 237 s |
+
+The five test answers are as sound on both, each with its slip (llama.cpp a
+"Eastermarkt" and a Chinese word in German, halogen a Faust I summary that
+moves the pact to the Blocksberg); the coding scores lie within the spread of
+three runs, so the 4-bit weights cost nothing measurable against Q8_0.
 
 ## The gufo backend
 
@@ -1113,6 +1143,15 @@ others, alternating with 0.37.0). Code decoding is 5–10 % faster on the two
 Flash-Next models (flash-gufo 76.7–85.1 against 72.0–76.1 t/s, flash-gufo-unc
 81.6–81.8 against 74.6–75.5), prose 2–5 % (40.3–43.5 against 38.4–41.7);
 prefill, start-up, memory and qwen-gufo the same.
+halogen 0.22.4 (with 0.22.0–0.22.3: Qwen4-35B-A3B in the same image, see
+`qwen4-halogen`; Flash-Next's prefill kernels reworked): `flash` and
+`qwen-halogen` give every answer, short reply, follow-up, streamed
+`/v1/messages` and image description byte for byte as on 0.21.0 (measured
+2026-12-09, two runs each, alternating). flash reads long prompts a little
+faster and steadier (1903–1942 against 1610–1928 t/s at 26K, 1926–2035 against
+1816–1951 at 6.6K), qwen-halogen writes code a little faster (52.5–53.0
+against 51.2–51.6 t/s); decode, sampled decode, short replies, follow-ups,
+images, start-up and memory the same.
 
 `flash-gufo-unc` is the uncensored Flash-Next on gufo: vmlinux's Q4 Mix of
 orcarouter's Qwen3.8-Flash-Next-Uncensored (one file, 110 GB), with the MTP
@@ -3218,7 +3257,7 @@ them are served by the Vulkan build — the ROCm build is opt-in per model
 (`LLAMA_ROCM_BIN`) and is what `bench` compares against.
 
 - **qwen-moe** — Qwen3.6-35B-A3B MoE uncensored, Q8_K_P, 64K ctx, mmproj available
-- **qwen4-moe** — Qwen4-35B-A3B MoE (stock), unsloth Q8_0, 256K ctx, mmproj available; needs llama.cpp v1.1.1. Its 22 GB n-gram table is read from the SSD (`--lazy-mode on`, 21 GB less memory at the same speed), its own MTP head drafts two tokens (prose 47 / code 58 t/s against 44 plain); 63 GB at start. Reasoning effort low / high / xhigh. In the [coding test](#cc-coding-test-llmctl-eval) 75 against `flash`'s 96
+- **qwen4-moe** — Qwen4-35B-A3B MoE (stock), unsloth Q8_0, 256K ctx, mmproj available; needs llama.cpp v1.1.1. Its 22 GB n-gram table is read from the SSD (`--lazy-mode on`, 21 GB less memory at the same speed), its own MTP head drafts two tokens (prose 47 / code 58 t/s against 44 plain); 63 GB at start. Reasoning effort low / high / xhigh. In the [coding test](#cc-coding-test-llmctl-eval) 80 against `flash`'s 96
 - **qwen** — Qwen3.8-27B uncensored (HauhauCS), Q8_K_P, 64K ctx, mmproj available; drafts its own tokens from the MTP head in the GGUF (~2.1×), and runs `templates/qwen3.8-unc.jinja` for the uncensored system default. Replaced the 3.6-27B entry, which it supersedes outright
 - **qwen-vl** — Qwen3-VL-8B vision-language uncensored, Q8_0, 8K ctx, mmproj available
 - **muse** — Muse-Glimmer-30B abliterated aggressive (Meta base, agentic), Q8_0, 128K ctx, mmproj available
@@ -3233,7 +3272,8 @@ them are served by the Vulkan build — the ROCm build is opt-in per model
 - **diamond** — L3.3-70B Magnum Diamond, i1-Q5_K_M, 32K ctx; drafted by the same Llama-3.2-1B (~2.0×)
 - **magnum** — Magnum-v4-72B, Q6_K, 32K ctx; a Qwen2.5-72B fulltune, drafted by Qwen2.5-1.5B-Instruct Q4_K_M (~2.0×)
 - **qwen-gufo** — the same Qwen3.8-27B uncensored Q8 on the [gufo backend](#the-gufo-backend), DFlash2 draft, 64K per session (256K in preset `qwen-gufo-256k`), vision via `--mmproj`; prefill 30–55 % and code decoding ~2× faster than `qwen`
-- **qwen-halogen** — Qwen3.8-27B stock (not uncensored) on [halogen](#qwen38-27b-on-halogen-qwen-halogen) 0.21, ht4 (~4 bpw, 12.8 GiB), MTP draft, 256K ctx, vision via `--mmproj`; prose 28.7 / code 52 t/s, prefill ~1.6× `qwen-gufo`, 45 GiB in all
+- **qwen4-halogen** — the same Qwen4-35B-A3B on [halogen](#qwen4-35b-a3b-on-halogen-qwen4-halogen) 0.22, ht4 (~4 bpw, 18.4 GB) with its n-gram table and draft head, 256K ctx, vision via `--mmproj`; prefill 3.3× and decoding 2.2× as fast as `qwen4-moe` (prose 97 / code 138 t/s), ~34 GiB in all. Coding test 87 against 80
+- **qwen-halogen** — Qwen3.8-27B stock (not uncensored) on [halogen](#qwen38-27b-on-halogen-qwen-halogen) 0.22, ht4 (~4 bpw, 12.8 GiB), MTP draft, 256K ctx, vision via `--mmproj`; prose 28.7 / code 52 t/s, prefill ~1.6× `qwen-gufo`, 45 GiB in all
 - **flash** — Qwen3.8-Flash-Next 125B MoE on the [halogen backend](#the-halogen-backend), 4-bit `.hgn`, 256K ctx (512K with YaRN via `--ctx 524288`), vision via `--mmproj` (on in preset `flash`); ~82 GiB, other slots beside it only as they fit
 - **flash-gufo** — the same Flash-Next on the [gufo backend](#the-gufo-backend), unsloth UD-Q4_K_XL (111 GB, its 26.8 GiB n-gram table read from the SSD), MTP, 2 × 128K, vision via `--mmproj`; ~94 GiB GTT. Kept to follow gufo: decoding ~35 % slower than `flash` (32 / 50 t/s prose / code against 50 / 72)
 - **flash-gufo-unc** — the uncensored Flash-Next on gufo (vmlinux's Q4 Mix, 110 GB, MTP from jcbtc's CIRU Orca), otherwise as `flash-gufo`; refuses none of the borderline requests the others decline

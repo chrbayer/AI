@@ -3358,6 +3358,12 @@ _estimate_cmd_mib() {
     # halogen, Qwen3.8-27B: the checkpoint and the vision tower if loaded (both
     # pinned), ~73 KiB of KV per pool position and ~13.2 GiB of working memory —
     # 45.2 GiB in all for a 262144-position pool with vision, measured (0.21.0).
+    # halogen, Qwen4-35B-A3B: the checkpoint and the vision tower if loaded
+    # (pinned; its n-gram table is read through the page cache) and ~15.6 GiB
+    # of GTT for a 262144-position pool and working memory — only 10 of its 40
+    # layers keep KV — 33.6 GiB in all with vision, measured (0.22.4). How that
+    # GTT splits into pool and working memory was not measured; ~30 KiB a
+    # position is assumed, so other pool sizes are an estimate until measured.
     if [[ " ${w[*]} " == *" --name $HALOGEN_CONTAINER_PREFIX"* ]]; then
         local ckpt="" mdir="" pool=$HALOGEN_NATIVE_CTX vision=false prev=""
         for (( i=0; i < ${#w[@]}; i++ )); do
@@ -3381,7 +3387,11 @@ _estimate_cmd_mib() {
                 [[ -f "$vf" ]] && bytes=$(( bytes + $(stat -c%s "$vf") ))
             done
         fi
-        echo $(( bytes / 1048576 + pool * 73 / 1024 + 13517 ))
+        if [[ "$ckpt" == qwen4-* ]]; then
+            echo $(( bytes / 1048576 + pool * 30 / 1024 + 8300 ))
+        else
+            echo $(( bytes / 1048576 + pool * 73 / 1024 + 13517 ))
+        fi
         return
     fi
     # gufo: the GGUF and its draft (host paths from the label and the mounts),
