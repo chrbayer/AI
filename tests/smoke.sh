@@ -127,7 +127,7 @@ check "qwen-halogen runs on halogen-flash-server" "halogen-flash-server:"       
 check "qwen-halogen names its ht4 checkpoint" "HALOGEN_CHECKPOINT=/models/qwen38-27b-ht4.hgn" -- "$L" start qwen-halogen 1 --print-cmd
 check "qwen-halogen maps --mmproj"      "HALOGEN_VISION_TOWER=1"                  -- "$L" start qwen-halogen 1 --mmproj --print-cmd
 check "qwen4-halogen names its ht4 checkpoint" "HALOGEN_CHECKPOINT=/models/qwen4-35b-a3b-ht4.hgn" -- "$L" start qwen4-halogen 1 --print-cmd
-check "qwen4-halogen runs 0.22 or later"   "halogen-flash-server:0.22"               -- "$L" start qwen4-halogen 1 --print-cmd
+check "qwen4-halogen runs 0.23"           "halogen-flash-server:0.23"               -- "$L" start qwen4-halogen 1 --print-cmd
 cat >> "$LLMCTL_CONFIG_DIR/models.conf" <<'CONF'
 _model_name="old-halogen"; _model_backend="halogen"; _model_binary="ghcr.io/peonist-ai/halogen:0.1.4"
 _model_model="$MODELS_DIR/x/qwen3.8-27b-p1w4d-d2.hgn"; _model_alias="old-halogen"; _model_client_name="old-halogen"
