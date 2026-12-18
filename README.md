@@ -972,6 +972,13 @@ The five test answers are as sound on both, each with its slip (llama.cpp a
 moves the pact to the Blocksberg); the coding scores lie within the spread of
 three runs, so the 4-bit weights cost nothing measurable against Q8_0.
 
+From 0.23.6 halogen drafts with a block drafter if its file
+(`qwen4-35b-a3b-dflash2-mixed.hgn`) lies beside the checkpoint. The entry turns
+it off with `HALOGEN_DF2_FILE=none` and does not download it: on 0.23.7, one
+request at a time, two starts each, alternating (2026-12-18), prose came at
+88–96 t/s with it and 94–101 without, code at 135–155 and 143–148. Several
+requests at once were not measured.
+
 ## The gufo backend
 
 [gufo](https://github.com/gufo-org/gufo) (MIT) is an inference engine written
@@ -1174,6 +1181,20 @@ and on `qwen4-halogen`, the image descriptions on all three. `flash` and
 (3224–3299 against 3109–3246 t/s at 26K) and writes code 3–5 % faster
 (145–151 against 138–144 t/s), prose the same; it holds 1.2 GiB more GTT
 (16.9 against 15.7 GiB).
+halogen 0.23.7 (0.23.2–0.23.7: mostly Qwen4 — faster prefill, a new draw for
+sampling, a block drafter): measured 2026-12-18, two runs each, alternating with
+0.23.1. `flash` and `qwen-halogen` give every test answer, greedy short reply,
+follow-up, streamed `/v1/messages` and image description byte for byte as
+before, at the same speed. `qwen4-halogen` gives the same answers and
+follow-ups, one of two image descriptions worded differently; it reads prompts
+about 11 % faster (3576–3650 against 3208–3278 t/s at 26K) and describes a
+picture in 1.8 instead of 2.0 s. The block drafter made it write more slowly
+(see [there](#qwen4-35b-a3b-on-halogen-qwen4-halogen)), so it is switched off.
+gufo 0.43.0 (0.42–0.43: LoRA, further models, fixes): all three gufo models the
+same answers, image descriptions and streamed `/v1/messages`, byte for byte
+(measured 2026-12-18, three runs of flash-gufo, two of the others, alternating
+with 0.41.0). flash-gufo reads prompts 1–2 % faster (1641–1649 against
+1611–1622 t/s at 26K), the rest the same within the spread.
 
 `flash-gufo-unc` is the uncensored Flash-Next on gufo: vmlinux's Q4 Mix of
 orcarouter's Qwen3.8-Flash-Next-Uncensored (one file, 110 GB), with the MTP
