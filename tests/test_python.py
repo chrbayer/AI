@@ -290,6 +290,19 @@ class Speaking(unittest.TestCase):
     def test_empty_text_gives_no_pieces(self):
         self.assertEqual(ts.sentences("   "), [])
 
+    def test_stop_ends_an_engine_that_ignores_sigterm(self):
+        import subprocess
+        engine = ts.ServerEngine.__new__(ts.ServerEngine)
+        engine.proc = subprocess.Popen(
+            [sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                                   "print('up', flush=True); time.sleep(60)"], stdout=subprocess.PIPE)
+        self.addCleanup(engine.proc.stdout.close)
+        self.addCleanup(engine.proc.kill)
+        engine.proc.stdout.readline()
+        with self.assertLogs("tts_server", "WARNING"):
+            engine.stop()
+        self.assertEqual(engine.proc.returncode, -9)
+
 
 @unittest.skipIf(ts is None, "tts_server needs flask and numpy")
 class Loudness(unittest.TestCase):

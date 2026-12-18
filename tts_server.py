@@ -218,6 +218,14 @@ class ServerEngine:
     def stop(self):
         if self.proc.poll() is None:
             self.proc.terminate()
+            # llama.cpp b12977 hung on SIGTERM and kept its 5 GiB of GTT. Well
+            # inside the 15 s `llmctl stop` gives this process.
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                log.warning("llama-server ignored SIGTERM, killing it")
+                self.proc.kill()
+                self.proc.wait(timeout=5)
 
 
 # ── API ─────────────────────────────────────────────────────
