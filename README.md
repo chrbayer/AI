@@ -1281,17 +1281,23 @@ llmctl start mistral-nano 1       # vision is always there, loaded at the first 
 eval "$(llmctl env mistral-nano 1)"
 ```
 
-Measured 2026-12-19 (Loom 0.3.0, package `0f0e1e17`, two runs; llama.cpp
+Measured 2026-12-19 (Loom 0.3.0, package `d7abdb56`, two runs; llama.cpp
 b13467, a pre-release, Vulkan, the same GGUF without its MTP head, which slowed
 it):
 
 | | prefill 26K | prose | code | two at once | short reply | GTT |
 |---|---|---|---|---|---|---|
-| **Loom** | 2494–2507 t/s | 54–56 | 79–83 | 92–96 | 0.43 s | 62 GiB |
+| **Loom** | 2489–2497 t/s | 55–56 | 77–79 | 95–100 | 0.43 s | 63 GiB |
 | llama.cpp | 580 t/s | 32.5 | 33 | – | – | 57 GiB |
 
-Against package `daaf26f5`, alternating, it gives the same answers and writes code
-about 9 % faster, prose about 4 % more slowly (but 6 % faster behind 26K tokens).
+Do not stay on the packages `7b3a3e7e` and `0f0e1e17` (the latter in llmctl 1.111.1
+and 1.111.2): their publisher withdrew them, as several requests at once could get
+wrong tokens. `d7abdb56` fixes that; alternating with `0f0e1e17` it gives the same
+answers and writes code about 6 % more slowly. With two and four requests at once
+it copied 25 lines of random data exactly, 64 times out of 64; so did `0f0e1e17`
+(32 of 32). Longer greedy texts may part from those of a request alone, in wording
+only: with `d7abdb56` at the same places in both runs, with `0f0e1e17` at further
+ones that changed from round to round.
 
 On the [C/C++ coding test](#cc-coding-test-llmctl-eval) at `--reasoning high`
 `daaf26f5` scored 91.4 at 245 s a task (one run), a package before it 93.7 at
@@ -1312,7 +1318,7 @@ writes prose only 5–13 % faster, takes 9–10 s instead of 2–4 s for a pictu
   version beside the old one and swaps the package, taking over GGUFs that still
   fit. `prune` offers Loom versions no entry runs.
 - **Settings** go into a document per slot (`~/.local/state/llmctl/loom/`), whose
-  file name spells them out — `mistral-nano-1,package=0f0e1e17,ctx=262144.json` —
+  file name spells them out — `mistral-nano-1,package=d7abdb56,ctx=262144.json` —
   so `preset`, `status` and `preset-save` read them from the command line.
 - **Its proxy always runs.** Loom has no Messages API, refuses image URLs and takes
   no samplers, effort or token cap at its start; the proxy translates, fetches, and
@@ -3389,7 +3395,7 @@ them are served by the Vulkan build — the ROCm build is opt-in per model
 - **scout-orig** — the same Llama 4 Scout as Meta made it, i1-Q5_K_M: clean German, but it refuses and lectures
 - **r1** — DeepSeek-R1-Distill-Llama-70B Uncensored v2 Unbiased Reasoner, i1-Q5_K_M, 128K ctx
 - **mistral** — Mistral-Medium-3.5-128B, UD-Q5_K_XL, 32K ctx
-- **mistral-nano** — Mistral 5 Nano (95B MoE, 7B active, preview) on the [loom backend](#the-loom-backend), unsloth UD-Q4_K_XL with MTP and vision, 256K ctx (1M via `--ctx 1048576`); prose 54–56 / code 79–83 t/s, ~62 GiB GTT; always thinks
+- **mistral-nano** — Mistral 5 Nano (95B MoE, 7B active, preview) on the [loom backend](#the-loom-backend), unsloth UD-Q4_K_XL with MTP and vision, 256K ctx (1M via `--ctx 1048576`); prose 55–56 / code 77–79 t/s, ~63 GiB GTT; always thinks
 - **diamond** — L3.3-70B Magnum Diamond, i1-Q5_K_M, 32K ctx; drafted by the same Llama-3.2-1B (~2.0×)
 - **magnum** — Magnum-v4-72B, Q6_K, 32K ctx; a Qwen2.5-72B fulltune, drafted by Qwen2.5-1.5B-Instruct Q4_K_M (~2.0×)
 - **qwen-gufo** — the same Qwen3.8-27B uncensored Q8 on the [gufo backend](#the-gufo-backend), DFlash2 draft, 64K per session (256K in preset `qwen-gufo-256k`), vision via `--mmproj`; prefill 30–55 % and code decoding ~2× faster than `qwen`
