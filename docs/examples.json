@@ -1317,7 +1317,7 @@
       "id": "llm",
       "title": "Language models",
       "summary": "Every model measured: dense against MoE, three engines for one model, halogen-flash.",
-      "intro": "llmctl runs LLMs on llama.cpp (Vulkan or ROCm), gufo and halogen, and measures them the same way (`llmctl bench`).",
+      "intro": "llmctl runs LLMs on llama.cpp (Vulkan or ROCm), gufo, halogen and Loom, and measures them the same way (`llmctl bench`).",
       "examples": [
         {
           "id": "engines",

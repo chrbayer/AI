@@ -38,6 +38,13 @@ TRANSLATE_IMAGES = _TRANSLATE == 'images'
 # cap outright (HTTP 400) instead of shortening it, and Claude Code asks for
 # 32000 as a matter of course; clamping here keeps such requests alive.
 MAX_TOKENS_CAP = int(os.environ.get('LLM_MAX_TOKENS_CAP', '0')) or None
+# What a request gets when it does not say so itself, as JSON — for a backend
+# whose own defaults cannot be set at its start (Loom): {"reasoning_effort":
+# "low", "temperature": 0.3, …}. And other names for an effort, as JSON {sent:
+# wanted}: Claude Code's levels need not be the model's.
+DEFAULTS = json.loads(os.environ.get('LLM_DEFAULTS', '') or '{}')
+EFFORT_MAP = json.loads(os.environ.get('LLM_EFFORT_MAP', '') or '{}')
+DEFAULTED_PATHS = frozenset(["v1/chat/completions", "v1/completions", "v1/responses"])
 # Backends that take images only inline (halogen refuses http(s) URLs): fetch
 # such images here and pass them on as data: URLs.
 INLINE_IMAGE_URLS = os.environ.get('LLM_INLINE_IMAGE_URLS', '') == '1'
@@ -213,6 +220,18 @@ def clamp_max_tokens(data):
     for key in ("max_tokens", "max_completion_tokens", "max_output_tokens"):
         if isinstance(data.get(key), int) and data[key] > MAX_TOKENS_CAP:
             data[key] = MAX_TOKENS_CAP
+
+
+def apply_defaults(data):
+    """Fill in LLM_DEFAULTS where a request is silent, and rename its effort."""
+    for key, value in DEFAULTS.items():
+        if key == "max_tokens" and any(k in data for k in ("max_completion_tokens", "max_output_tokens")):
+            continue
+        if data.get(key) is None:
+            data[key] = value
+    effort = data.get("reasoning_effort")
+    if isinstance(effort, str) and effort in EFFORT_MAP:
+        data["reasoning_effort"] = EFFORT_MAP[effort]
 
 
 _served = {"ids": None}
@@ -609,6 +628,9 @@ def proxy(path):
     if request.method == "POST" and translates(path, data):
         return _messages(path, data)
 
+    if request.method == "POST" and path in DEFAULTED_PATHS and isinstance(data, dict):
+        apply_defaults(data)
+
     if INLINE_IMAGE_URLS and isinstance(data, dict):
         try:
             inline_image_urls(data)
@@ -658,6 +680,8 @@ if __name__ == '__main__':
                  "go to /v1/chat/completions, which the backend's Messages API lacks")
     if MAX_TOKENS_CAP:
         log.info("Token budgets above %d are clamped to it", MAX_TOKENS_CAP)
+    if DEFAULTS:
+        log.info("Defaults for requests that name none: %s", json.dumps(DEFAULTS))
     if INLINE_IMAGE_URLS:
         log.info("Fetching http(s) image URLs and passing them on inline%s",
                  " (public hosts only)" if TOKENS else "")

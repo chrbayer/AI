@@ -391,6 +391,56 @@ class TranslateImages(unittest.TestCase):
 
 
 @unittest.skipIf(proxy is None, "proxy.py needs flask and requests")
+class Defaults(unittest.TestCase):
+    """Loom takes no effort, samplers or cap at its start: the proxy fills them in
+    where a request is silent, also on its way from the Messages API."""
+
+    def setUp(self):
+        self.saved = {k: getattr(proxy, k) for k in ("DEFAULTS", "EFFORT_MAP", "TRANSLATE_MESSAGES", "KNOWN_MODELS")}
+        self.post, self.request = proxy.requests.post, proxy.requests.request
+        proxy.DEFAULTS, proxy.EFFORT_MAP = {"reasoning_effort": "low", "temperature": 0.3, "max_tokens": 100}, {"xhigh": "max"}
+        proxy.TRANSLATE_MESSAGES, proxy.KNOWN_MODELS = True, {}
+        self.sent = []
+
+        class Answer:
+            status_code, headers, raw = 200, {}, None
+            def json(self):
+                return {"choices": [{"message": {"content": "Ja."}, "finish_reason": "stop"}], "usage": {}}
+            def iter_content(self, *a, **k):
+                return iter([b"{}"])
+            def close(self):
+                pass
+        proxy.requests.post = lambda url, json=None, **k: self.sent.append(json) or Answer()
+        proxy.requests.request = lambda method, url, json=None, **k: self.sent.append(json) or Answer()
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(proxy, k, v)
+        proxy.requests.post, proxy.requests.request = self.post, self.request
+
+    def ask(self, path, **body):
+        r = proxy.app.test_client().post(path, json={"model": "m", "messages": [{"role": "user", "content": "Hi"}], **body})
+        self.assertEqual(r.status_code, 200, r.get_data())
+        return self.sent[-1]
+
+    def test_a_silent_request_gets_them(self):
+        sent = self.ask("/v1/chat/completions")
+        self.assertEqual((sent["reasoning_effort"], sent["temperature"], sent["max_tokens"]), ("low", 0.3, 100))
+
+    def test_a_requests_own_values_win(self):
+        sent = self.ask("/v1/chat/completions", reasoning_effort="high", temperature=0, max_completion_tokens=5)
+        self.assertEqual((sent["reasoning_effort"], sent["temperature"]), ("high", 0))
+        self.assertNotIn("max_tokens", sent)
+
+    def test_a_messages_request_is_translated_with_them(self):
+        sent = self.ask("/v1/messages", max_tokens=7)
+        self.assertEqual((sent["reasoning_effort"], sent["max_tokens"]), ("low", 7))
+
+    def test_the_effort_is_renamed(self):
+        self.assertEqual(self.ask("/v1/messages", max_tokens=7, output_config={"effort": "max"})["reasoning_effort"], "max")
+
+
+@unittest.skipIf(proxy is None, "proxy.py needs flask and requests")
 class WrongModel(unittest.TestCase):
     """Ports belong to slots: a request naming a model llmctl knows but the slot
     does not run went to the wrong port and is refused; unknown names pass."""

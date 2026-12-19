@@ -1,7 +1,7 @@
 # llmctl — LLM Server Manager
 
 One command for a local AI machine (AMD Strix Halo): language models on
-llama.cpp, halogen and gufo behind OpenAI- and Anthropic-compatible proxies (for
+llama.cpp, halogen, gufo and Loom behind OpenAI- and Anthropic-compatible proxies (for
 Claude Code and other clients), speech in and out, and pictures, video, music and
 3D on ComfyUI with an image API, and a web page for editing photos from the
 phone ([`llmctl darkroom`](#darkroom-photos-from-the-phone-llmctl-darkroom)). It starts, stops
@@ -27,7 +27,7 @@ your home directory:
 | --- | --- | --- |
 | `~/.config/llmctl/` | `models.conf`, `presets.conf`, `tokens`, `tls/`, `darkroom_tunnel_key` | `LLMCTL_CONFIG_DIR` (tokens/tls also `LLM_CONF_DIR`, `LLM_TOKEN_FILE`) |
 | `~/.local/share/llmctl/models/` | the GGUF files (`$MODELS_DIR` in `models.conf`), ComfyUI's models in `comfyui/` | `LLMCTL_MODELS_DIR`, or set `MODELS_DIR` in `models.conf` |
-| `~/.local/share/llmctl/` | `llama.cpp/` (prebuilt llama-server, see below), `benchmarks/`, `claude/<model>[-<slot>]` (Claude Code profiles set by `env`), `comfyui/` (ComfyUI's checkout in `app/`, its workflows, input and output), `tts/` (voices; a voice-design venv only without ComfyUI), `darkroom/` (the Darkroom page's jobs, own templates, push subscriptions and VAPID key) | `LLMCTL_DATA_DIR` |
+| `~/.local/share/llmctl/` | `llama.cpp/` (prebuilt llama-server, see below), `loom/<version>/` (AMD's Loom, one Python environment each), `benchmarks/`, `claude/<model>[-<slot>]` (Claude Code profiles set by `env`), `comfyui/` (ComfyUI's checkout in `app/`, its workflows, input and output), `tts/` (voices; a voice-design venv only without ComfyUI), `darkroom/` (the Darkroom page's jobs, own templates, push subscriptions and VAPID key) | `LLMCTL_DATA_DIR` |
 | `~/.local/state/llmctl/` | `logs/`, `pids/`, `slots/` | `LLMCTL_STATE_DIR` |
 
 **llama-server** itself: `llmctl download llama` installs prebuilt builds at
@@ -1251,6 +1251,65 @@ What llmctl does for it:
   shows the version headings of gufo's changelog in between, as for halogen.
   gufo releases nearly every day; move the tag in models.conf after a bench,
   and `download` pulls it and offers to remove the old one.
+
+## The loom backend
+
+[Loom](https://github.com/ROCm/hrx-system) is AMD's compiler and server for
+models described in its own language: `loom-serve` (PyPI `hrx-loom`) compiles a
+*model package* for the GPU at its start and reads ordinary GGUFs, but only the
+very files the package names. Both are previews. Here it runs one model, Mistral 5
+Nano, which stable llama.cpp cannot load yet:
+
+```bash
+llmctl download mistral-nano      # Loom, the package and the GGUFs it names (57 GB)
+llmctl start mistral-nano 1       # vision is always there, loaded at the first image
+eval "$(llmctl env mistral-nano 1)"
+```
+
+Measured 2026-12-19 (Loom 0.3.0, package `fc8bee78`, two runs; llama.cpp
+b13467, a pre-release, Vulkan, the same GGUF without its MTP head, which slowed it). The pinned package
+`daaf26f5` was as fast in one run, at 65 GiB:
+
+| | prefill 26K | prose | code | two at once | short reply | GTT |
+|---|---|---|---|---|---|---|
+| **Loom** | 2477–2500 t/s | 56 | 71–80 | 97–100 | 0.45 s | 63 GiB |
+| llama.cpp | 580 t/s | 32.5 | 33 | – | – | 57 GiB |
+
+On the [C/C++ coding test](#cc-coding-test-llmctl-eval) at `--reasoning high` it
+scored 91.4 at 245 s a task (one run), and 93.7 at 242 s with an older package
+(three runs); `flash` 95.9 at 419 s, `qwen4-halogen` 87.1 at 110 s. It lost most on
+one task, where it thought until the 32768-token cap.
+
+Why only this model: the packages for Qwen4-35B and Qwen3.6-35B were measured too
+(2026-12-19). Loom reads prompts about 2.2 times as fast as llama.cpp there, but
+writes prose only 5–13 % faster, takes 9–10 s instead of 2–4 s for a picture and
+75 instead of 41 GiB for Qwen4, and finished the coding test no sooner than
+`qwen4-moe` (229 against 237 s a task, 75.7 against 80.0 points) — where
+`qwen4-halogen` needs 110 s.
+
+- **Versions**: models.conf pins both Loom (`hrx-loom==0.3.0`) and the package
+  (`revision=` in extra_args). `outdated` compares them with PyPI and with the
+  package's repo, lists the commits in between and says whether the new package
+  wants the same model files. After changing models.conf, `download` installs the
+  version beside the old one and swaps the package, taking over GGUFs that still
+  fit. `prune` offers Loom versions no entry runs.
+- **Settings** go into a document per slot (`~/.local/state/llmctl/loom/`), whose
+  file name spells them out — `mistral-nano-1,package=daaf26f5,ctx=262144.json` —
+  so `preset`, `status` and `preset-save` read them from the command line.
+- **Its proxy always runs.** Loom has no Messages API, refuses image URLs and takes
+  no samplers, effort or token cap at its start; the proxy translates, fetches, and
+  fills `--reasoning`, `--temp`, `--top-p` and `--max-predict` into requests that
+  name none. Requests straight to the server port get the package's defaults.
+- **Reasoning**: Mistral 5 Nano always thinks; `--reasoning low|high|max` (high is
+  its default). `off` and `medium` are refused; what a client sends as medium
+  counts as high, xhigh as max.
+- **Memory**: Loom loads the weights at the first request (`start` sends one) and
+  takes memory as conversations fill, so the memory check goes by the package's
+  files plus 11 GiB (67 GiB here) instead of a measurement.
+- `--ctx 1048576` gives the native window; at most 4 pictures a conversation.
+- **Known risk**: one GPU page fault has been reported on this chip with the
+  Mistral package ([#4117](https://github.com/ROCm/hrx-system/issues/4117), open);
+  it has not happened here.
 
 ## The comfyui backend
 
@@ -3312,6 +3371,7 @@ them are served by the Vulkan build — the ROCm build is opt-in per model
 - **scout-orig** — the same Llama 4 Scout as Meta made it, i1-Q5_K_M: clean German, but it refuses and lectures
 - **r1** — DeepSeek-R1-Distill-Llama-70B Uncensored v2 Unbiased Reasoner, i1-Q5_K_M, 128K ctx
 - **mistral** — Mistral-Medium-3.5-128B, UD-Q5_K_XL, 32K ctx
+- **mistral-nano** — Mistral 5 Nano (95B MoE, 7B active, preview) on the [loom backend](#the-loom-backend), unsloth UD-Q4_K_XL with MTP and vision, 256K ctx (1M via `--ctx 1048576`); prose 56 / code 71–80 t/s, ~65 GiB GTT; always thinks
 - **diamond** — L3.3-70B Magnum Diamond, i1-Q5_K_M, 32K ctx; drafted by the same Llama-3.2-1B (~2.0×)
 - **magnum** — Magnum-v4-72B, Q6_K, 32K ctx; a Qwen2.5-72B fulltune, drafted by Qwen2.5-1.5B-Instruct Q4_K_M (~2.0×)
 - **qwen-gufo** — the same Qwen3.8-27B uncensored Q8 on the [gufo backend](#the-gufo-backend), DFlash2 draft, 64K per session (256K in preset `qwen-gufo-256k`), vision via `--mmproj`; prefill 30–55 % and code decoding ~2× faster than `qwen`
@@ -3360,6 +3420,8 @@ and `update comfy --master` would bring — with the newest release beside it:
 
 - **halogen**: the image tag in `models.conf` against the registry's newest,
   with the changelog headings in between;
+- **Loom** against PyPI, and its model package against the package's repo on
+  Hugging Face, with the commits in between;
 - **llama.cpp**: the commit each installed llama-server reports in `--version`
   against the newest stable release (a `v` tag, e.g. v0.5.0) — at or past it
   is current; how far `master` has moved on is only shown;

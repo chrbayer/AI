@@ -136,6 +136,20 @@ add_model
 CONF
 check "halogen-server (0.1.x) is refused" "no longer supported"                -- "$L" start old-halogen 1 --print-cmd
 
+# ── loom backend ─────────────────────────────────────────────
+check "loom start names its settings"    "/loom/mistral-nano-1,package=daaf26f5,ctx=262144.json" -- "$L" start mistral-nano 1 --print-cmd
+check "loom start runs the pinned version" "/loom/0.3.0/bin/loom-serve --model=" -- "$L" start mistral-nano 1 --print-cmd
+check "loom start carries every option"  "ctx=131072,parallel=2,spec=off,effort=low,temp=0.3,top-p=0.9,max=4096.json" -- "$L" start mistral-nano 1 --ctx 131072 --parallel 2 --spec off --reasoning low --temp 0.3 --top-p 0.9 --max-predict 4096 --print-cmd
+check "loom refuses --reasoning off"     "always thinks"         -- "$L" start mistral-nano 1 --reasoning off --print-cmd
+check "loom refuses a token budget"      "not a token budget"    -- "$L" start mistral-nano 1 --reasoning 2048 --print-cmd
+check "loom refuses an unmapped level"   "does not map the level" -- "$L" start mistral-nano 1 --reasoning medium --print-cmd
+check "loom refuses --cache-ram"         "not available with the loom backend" -- "$L" start mistral-nano 1 --cache-ram 0 --print-cmd
+check "loom --tunnel caps the budget"    ",max=8192.json"        -- env LLMCTL_TUNNEL_HOST=u@h "$L" start mistral-nano 1 --tunnel --print-cmd
+check "loom --tunnel refuses the LAN"    "without a token"       -- env LLMCTL_TUNNEL_HOST=u@h "$L" start mistral-nano 1 --tunnel --host 0.0.0.0 --print-cmd
+check "loom start asks for the download" "download mistral-nano" -- "$L" start mistral-nano 31 --ignore-memory
+check "loom download --check"            "package to download"   -- "$L" download mistral-nano --check
+check "env reaches loom by its proxy"    "ANTHROPIC_BASE_URL=http://localhost:8081" -- "$L" env mistral-nano 1
+
 # ── comfyui backend ──────────────────────────────────────────
 check "comfyui start names its dirs"    "--base-directory"       -- "$L" start comfy 9 --print-cmd
 check "comfyui start takes --output"    "--output-directory /tmp/x" -- "$L" start comfy 9 --output /tmp/x --print-cmd

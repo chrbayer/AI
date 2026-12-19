@@ -417,6 +417,394 @@ _slot_container_kind() {
 # A gufo server's memory beyond GTT: its weights, held as the container's RSS.
 _gufo_rss_mib() { _container_rss_mib "$(_gufo_container "$1")"; }
 
+# ── loom backend ────────────────────────────────────────────
+#
+# models.conf entries with _model_backend="loom" run AMD's Loom (github.com/ROCm/
+# hrx-system, PyPI hrx-loom), a preview: loom-serve compiles a model package for
+# the GPU at its start and reads ordinary GGUFs — but only the very files the
+# package names. No container: a Python environment per version, so moving
+# models.conf back to the old one is the way back.
+#
+#   - Its settings come from a deployment document, not from flags. llmctl writes
+#     one per slot and puts every setting into its file name
+#     (mistral-nano-1,ctx=262144,effort=low.json): the command line then tells
+#     two configurations apart (what preset compares), and status and preset-save
+#     read them back from it.
+#   - Loom takes no samplers, reasoning effort or token cap at its start (it
+#     ignores them in the document without a word). The proxy fills those in, so
+#     it always runs; it also answers /v1/messages, which Loom lacks, and fetches
+#     image URLs, which Loom refuses.
+#   - It loads the weights at the first request, not at its start, and takes GTT
+#     as it needs it: start sends a one-token request, and the memory check goes
+#     by an estimate instead of what a fresh server holds.
+#   - It checks the model name of every request (the entry's client name).
+#
+# models.conf fields for backend=loom:
+#   binary       hrx-loom==VERSION
+#   model        the package's model.json; `download` fetches the package there
+#   hf_repo      the package's repo
+#   extra_args   preset=<the package's preset> revision=<commit of hf_repo>
+LOOM_DIR="$DATA_DIR/loom"
+LOOM_CONF_DIR="$STATE_DIR/loom"
+# Waits for the GPU actively while a request runs (idle it takes no CPU): what the
+# packages recommend and what was measured here.
+LOOM_DEVICE="amdgpu://?completion_spin_ns=4294967295"
+LOOM_WORK_MIB=11264              # KV and working memory beyond the files (measured)
+
+_is_loom_argv() { [[ " ${_ARGV[*]} " == *" --model=$LOOM_CONF_DIR/"* ]]; }
+
+_slot_is_loom() {
+    local pid
+    pid=$(_slot_server_pid "$1") && _read_argv "$pid" && _is_loom_argv
+}
+
+_loom_slots() {
+    local s
+    for s in $(_active_slots); do _slot_is_loom "$s" && echo "$s"; done
+}
+
+# KEY=VAL out of a loom entry's extra_args.
+_loom_arg() {
+    local key="$1" a
+    for a in "${_r_args[@]}"; do [[ "$a" == "$key="* ]] && { echo "${a#*=}"; return 0; }; done
+    return 1
+}
+
+_loom_version() { echo "${_r_binary##*==}"; }
+_loom_bin() { echo "$LOOM_DIR/$(_loom_version)/bin"; }
+
+# The document's path in $_ARGV, and what its name says: "name" (the entry), or a
+# setting's value.
+_loom_doc_of_argv() {
+    local a
+    for a in "${_ARGV[@]}"; do [[ "$a" == "--model=$LOOM_CONF_DIR/"* ]] && { echo "${a#--model=}"; return 0; }; done
+    return 1
+}
+_loom_setting() {
+    local key="$1" doc part
+    doc=$(_loom_doc_of_argv) || return 1
+    doc="${doc##*/}"; doc="${doc%.json}"
+    if [[ "$key" == name ]]; then part="${doc%%,*}"; echo "${part%-*}"; return 0; fi
+    local -a parts; IFS=',' read -r -a parts <<< "$doc"
+    for part in "${parts[@]:1}"; do [[ "$part" == "$key="* ]] && { echo "${part#*=}"; return 0; }; done
+    return 1
+}
+_loom_host() {
+    local a
+    for a in "${_ARGV[@]}"; do [[ "$a" == --listen=* ]] && { a="${a#--listen=}"; echo "${a%:*}"; return 0; }; done
+    return 1
+}
+
+# The files a package loads, one per line.
+_loom_files() {
+    python3 -I - "$1" <<'PY' 2>/dev/null
+import json, os, sys
+card, base, out = json.load(open(sys.argv[1])), os.path.dirname(sys.argv[1]), []
+def walk(x):
+    if isinstance(x, dict):
+        for f in x.get("files", []) if isinstance(x.get("files"), list) else []:
+            out.append(f["path"] if isinstance(f, dict) else f)
+        for v in x.values():
+            walk(v)
+    elif isinstance(x, list):
+        for v in x:
+            walk(v)
+walk(card.get("variants", {}))
+print("\n".join(os.path.join(base, f) for f in dict.fromkeys(out)))
+PY
+}
+
+# Whether the package in place is the pinned revision, with all its files.
+_loom_package_complete() {
+    local card="$1" rev="$2" f n=0
+    [[ -f "$card" ]] && grep -q "/resolve/$rev" "$card" || return 1
+    while IFS= read -r f; do [[ -f "$f" ]] || return 1; n=$(( n + 1 )); done < <(_loom_files "$card")
+    (( n > 0 ))
+}
+
+# The proxy's environment for a loom server, from its command line in $_ARGV.
+_loom_proxy_env() {
+    local effort temp top_p cap
+    effort=$(_loom_setting effort); temp=$(_loom_setting temp); top_p=$(_loom_setting top-p); cap=$(_loom_setting max)
+    backend_env=(LLM_PROXY_TIMEOUT="$HALOGEN_PROXY_TIMEOUT" LLM_INLINE_IMAGE_URLS=1 LLM_TRANSLATE_MESSAGES=1
+                 LLM_EFFORT_MAP='{"none":"low","minimal":"low","medium":"high","xhigh":"max"}')
+    local d=""
+    [[ -n "$effort" ]] && d+=",\"reasoning_effort\":\"$effort\""
+    [[ -n "$temp" ]] && d+=",\"temperature\":$(awk -v v="$temp" 'BEGIN { print v + 0 }')"
+    [[ -n "$top_p" ]] && d+=",\"top_p\":$(awk -v v="$top_p" 'BEGIN { print v + 0 }')"
+    [[ -n "$cap" ]] && { d+=",\"max_tokens\":$cap"; backend_env+=(LLM_MAX_TOKENS_CAP="$cap"); }
+    [[ -n "$d" ]] && backend_env+=(LLM_DEFAULTS="{${d#,}}")
+    return 0
+}
+
+# cmd_start for a loom model. Runs inside cmd_start and reads its locals.
+_start_loom() {
+    local -a refused=()
+    [[ -n "$cache_ram" ]] && refused+=("--cache-ram")
+    [[ -n "$similarity" ]] && refused+=("--similarity")
+    [[ -n "$gpu_priority" ]] && refused+=("--gpu-priority")
+    [[ "$verbose" == true ]] && refused+=("--verbose")
+    if (( ${#refused[@]} )); then
+        echo "Error: not available with the loom backend: ${refused[*]}"; exit 1
+    fi
+    if [[ -n "$spec" && "$spec" != on && "$spec" != off ]]; then
+        echo "Error: --spec takes on or off; got '$spec'"; exit 1
+    fi
+    local lan=false
+    [[ -n "$host" && "$host" != "127.0.0.1" && "$host" != "localhost" ]] && lan=true
+    if [[ "$harden" == true && "$lan" == true ]]; then
+        echo "Error: --tunnel with --host $host would publish loom-serve on the LAN without a token —"
+        echo "       it has no authentication of its own. Leave --host out: --tunnel reaches it"
+        echo "       through the proxy, which checks the token."
+        exit 1
+    fi
+    local effort="" pair
+    case "$reasoning" in
+        ""|on|-1) ;;
+        off|0) echo "Error: '$name' always thinks — --reasoning takes: $(sed -E 's/=[^ ]*//g' <<< "$_r_reasoning_levels")"; exit 1 ;;
+        *[!0-9]*) for pair in $_r_reasoning_levels; do [[ "${pair%%=*}" == "$reasoning" ]] && effort="${pair#*=}"; done ;;
+        *) echo "Error: loom takes a level for --reasoning ($(sed -E 's/=[^ ]*//g' <<< "$_r_reasoning_levels")), not a token budget"; exit 1 ;;
+    esac
+    local preset rev
+    preset=$(_loom_arg preset) && rev=$(_loom_arg revision) ||
+        { echo "Error: models.conf entry '$_r_name' needs preset=… and revision=… in extra_args"; exit 1; }
+    local ctx_n="${ctx:-${_r_ctx:-}}"
+    if [[ -n "$ctx_n" ]] && (( ctx_n % 64 )); then
+        echo "Error: loom takes a context in steps of 64 (got $ctx_n)"; exit 1
+    fi
+
+    # Every setting, in a fixed order, as the document's name.
+    local model_path="${_r_model//\~/$HOME}" doc="$_r_name-$slot,package=${rev:0:8}"
+    [[ -n "$ctx_n" ]] && doc+=",ctx=$ctx_n"
+    [[ -n "$parallel" ]] && doc+=",parallel=$parallel"
+    [[ "$spec" == off ]] && doc+=",spec=off"
+    [[ -n "$effort" ]] && doc+=",effort=$effort"
+    [[ -n "$temp" ]] && doc+=",temp=$temp"
+    [[ -n "$top_p" ]] && doc+=",top-p=$top_p"
+    [[ -n "$max_predict" && "$max_predict" != "-1" ]] && doc+=",max=$max_predict"
+    doc="$LOOM_CONF_DIR/$doc.json"
+    local bin; bin=$(_loom_bin)
+    # 64 MiB a request: pictures come inline (Loom's default is 8).
+    local -a cmd=("$bin/loom-serve" "--model=$doc" "--device=$LOOM_DEVICE"
+                  "--listen=${host:-127.0.0.1}:$port_server" --request_body_bytes=67108864)
+
+    if [[ "$print_cmd" == true ]]; then
+        printf '%s\n' "${cmd[*]}"
+        return 0
+    fi
+
+    [[ "$ignore_memory" == true ]] || _memory_check_start "$slot" "${cmd[*]}" true
+    [[ -x "$bin/loom-serve" ]] || { echo "Error: Loom $(_loom_version) is not installed — run: $PROG download $_r_name"; exit 1; }
+    _loom_package_complete "$model_path" "$rev" ||
+        { echo "Error: the package ${rev:0:8} is not (completely) in $(dirname "$model_path") — run: $PROG download $_r_name"; exit 1; }
+    [[ "$compact" == true ]] && { _compact_memory || exit 1; }
+    mkdir -p "$LOOM_CONF_DIR"
+    rm -f "$LOOM_CONF_DIR/$_r_name-$slot,"*.json
+    python3 -I - "$doc" "$_r_client" "$model_path" "$preset" "$ctx_n" "$parallel" "$spec" <<'PY' || exit 1
+import json, sys
+doc, name, card, preset, ctx, parallel, spec = sys.argv[1:]
+d = {"kind": "text"}
+if ctx:
+    d["context_capacity"] = int(ctx)
+if parallel:
+    d["max_sessions"] = int(parallel)
+if spec == "off":
+    d["draft_depth"] = 0
+json.dump({"name": name, "model": {"path": card, "preset": preset}, "definition": d}, open(doc, "w"), indent=2)
+PY
+
+    local config_text
+    config_text="$(
+        echo "Model:    $_r_label ($_r_client)"
+        echo "Backend:  loom — $_r_binary (preview), package $_r_hf_repo@${rev:0:8}, preset $preset"
+        echo "Package:  $(dirname "$model_path")"
+        echo "Config:   $doc"
+        echo "Host:     ${host:-127.0.0.1 (default)}"
+        [[ "$lan" == true ]] && echo "  WARNING: published beyond localhost ($host) without authentication — trusted networks only."
+        echo "Context:  ${ctx_n:-preset default} per conversation${parallel:+, at most $parallel at once}; memory is taken as it fills"
+        echo "Speculative: $([[ "$spec" == off ]] && echo off || echo "on (the package's draft)")"
+        echo "Vision:   as the package has it, loaded at the first image (--mmproj changes nothing)"
+        echo "Reasoning: ${effort:-model default} — set by the proxy where a request names none"
+        echo "Proxy:    always on :$port_proxy — translates /v1/messages (Claude Code), normalizes time stamps,"
+        echo "          fetches image URLs, fills in --reasoning, --temp, --top-p and --max-predict"
+        echo "----- effective config -----"
+        echo "Command:"
+        printf '  %s\n' "${cmd[*]}"
+        echo "----------------------------"
+    )"
+    echo "$config_text"
+    : > "$server_log"
+    printf '%s\n\n' "$config_text" >> "$server_log"
+    echo "Starting loom [slot $slot] on port $port_server..."
+    local server_pid=""
+    server_pid=$(_spawn_detached "$PID_DIR/server-${slot}.pid" "$server_log" append "${cmd[@]}")
+    [[ -n "$server_pid" ]] || { echo "Error: loom-serve did not report a PID. See $server_log" >&2; exit 1; }
+    echo "Server running (PID: $server_pid, detached)"
+    _watch_start "$server_pid" "$server_log" "$port_server" || { _stop_slot "$slot" > /dev/null 2>&1; exit 1; }
+    # The weights come with the first request: ask for one token now, unattended.
+    ( curl -s -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused -m 900 \
+        "http://127.0.0.1:$port_server/v1/chat/completions" -H 'Content-Type: application/json' \
+        -d "{\"model\":\"$_r_client\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}]}" \
+        > /dev/null 2>&1 < /dev/null & )
+    echo "  loading the weights now: ~10 s from the file cache, longer from disk"
+    _start_proxy "$slot" "$host" "$harden" || { _stop_slot "$slot" > /dev/null; exit 1; }
+    echo ""
+    echo "  Logs:  tail -f $server_log"
+    echo "         tail -f $proxy_log"
+    echo "  Env:   $PROG env $_r_name $slot"
+    echo "  Stop:  $PROG stop $slot"
+}
+
+# _describe_server for a loom server, from its command line in $_ARGV.
+_describe_loom() {
+    local indent="$1" name v host
+    name=$(_loom_setting name); host=$(_loom_host)
+    local bin="${_ARGV[0]%/bin/loom-serve}"
+    if _resolve_model "$name"; then echo "${indent}Model:     $_r_label ($_r_client)"; else echo "${indent}Model:     $name"; fi
+    local joined="Loom ${bin##*/}"
+    v=$(_loom_setting package) && joined+=", package $v"
+    v=$(_loom_setting ctx) && joined+=", ctx $v"
+    v=$(_loom_setting parallel) && joined+=", parallel $v"
+    v=$(_loom_setting temp) && joined+=", temp $v"
+    v=$(_loom_setting top-p) && joined+=", top-p $v"
+    v=$(_loom_setting max) && joined+=", token cap $v"
+    [[ -n "$host" && "$host" != "127.0.0.1" ]] && joined+=", host $host"
+    echo "${indent}Params:    $joined"
+    echo "${indent}Reasoning: $(_loom_setting effort || echo "model default")"
+    echo "${indent}Spec:      $(_loom_setting spec || echo on)"
+}
+
+# _capture_slot for a loom server: the document's name read back into start options.
+_capture_loom_slot() {
+    local slot="$1" name v host built
+    name=$(_loom_setting name)
+    _resolve_model "$name" || { echo "slot $slot: '$name' is not in models.conf — add it there first" >&2; return 1; }
+    local -a flags=()
+    v=$(_loom_setting ctx) && [[ "$v" != "${_r_ctx:-}" ]] && flags+=(--ctx "$v")
+    v=$(_loom_setting parallel) && flags+=(--parallel "$v")
+    _loom_setting spec > /dev/null && flags+=(--spec off)
+    if v=$(_loom_setting effort); then
+        local level; level=$(_level_for_effort "$v" "$_r_reasoning_levels") || level="$v"
+        flags+=(--reasoning "$level")
+    fi
+    v=$(_loom_setting temp) && flags+=(--temp "$v")
+    v=$(_loom_setting top-p) && flags+=(--top-p "$v")
+    local cap; cap=$(_loom_setting max) || cap=""
+    if _tunnel_up "$slot"; then
+        flags+=(--tunnel)
+        [[ "$cap" == "$TUNNEL_MAX_PREDICT_DEFAULT" ]] && cap=""      # --tunnel's own cap
+    fi
+    [[ -n "$cap" ]] && flags+=(--max-predict "$cap")
+    host=$(_loom_host); [[ -n "$host" && "$host" != "127.0.0.1" ]] && flags+=(--host "$host")
+    built=$( cmd_start "$name" "$slot" "${flags[@]}" --print-cmd 2>/dev/null )
+    if [[ "$built" == "${_ARGV[*]}" ]]; then
+        _cap_entry="$name $slot${flags[*]:+ ${flags[*]}}"; _cap_label="$_r_label"
+        return 0
+    fi
+    echo "slot $slot: cannot express the running loom server as start options." >&2
+    printf '  closest is:\n    %s\n  while the process runs:\n    %s\n' "$built" "${_ARGV[*]}" >&2
+    return 1
+}
+
+# download for a loom entry: the pinned Loom in an environment of its own, then
+# the pinned package with the GGUFs it names. loom-fetch checks every file.
+_loom_setup() {
+    local ver bin card rev preset dir
+    ver=$(_loom_version); bin=$(_loom_bin); card="${_r_model//\~/$HOME}"; dir="$(dirname "$card")"
+    preset=$(_loom_arg preset) && rev=$(_loom_arg revision) ||
+        { echo "Error: models.conf entry '$_r_name' needs preset=… and revision=… in extra_args"; return 1; }
+    if [[ "$DL_CHECK" == true ]]; then
+        if [[ -x "$bin/loom-serve" ]]; then echo "  Loom $ver: installed"
+        else echo "  Loom $ver: to install (~100 MB)"; DL_PENDING=$(( DL_PENDING + 1 )); fi
+        if _loom_package_complete "$card" "$rev"; then echo "  $_r_hf_repo@${rev:0:8}: complete"
+        else echo "  $_r_hf_repo@${rev:0:8}: package to download"; DL_PENDING=$(( DL_PENDING + 1 )); fi
+        return 0
+    fi
+    if [[ ! -x "$bin/loom-serve" ]]; then
+        echo "  installing Loom $ver in $LOOM_DIR/$ver"
+        rm -rf "${LOOM_DIR:?}/$ver"
+        mkdir -p "$LOOM_DIR"
+        if ! { python3 -m venv "$LOOM_DIR/$ver" && "$bin/pip" install -q --disable-pip-version-check "hrx-loom[hf]==$ver"; }; then
+            rm -rf "${LOOM_DIR:?}/$ver"; echo "Error: cannot install hrx-loom $ver"; return 1
+        fi
+    fi
+    echo "  Loom $ver: installed"
+    if [[ -z "${1:-}" ]] && _loom_package_complete "$card" "$rev"; then
+        echo "  $_r_hf_repo@${rev:0:8}: complete"
+        return 0
+    fi
+    local sl
+    for sl in $(_loom_slots); do
+        _read_argv "$(_slot_server_pid "$sl")" && [[ "$(_loom_setting name)" == "$_r_name" ]] &&
+            { echo "Error: $_r_name runs on slot $sl — stop it first: $PROG stop $sl"; return 1; }
+    done
+    echo "  fetching $_r_hf_repo@${rev:0:8} ($preset) and the GGUFs it names"
+    # loom-fetch does not replace a package: build the new one beside it and swap.
+    # GGUFs both name are taken over as links, checked, not fetched again.
+    local new="$dir.new" done=false
+    local -a fetch=("$bin/loom-fetch" "huggingface:$_r_hf_repo:$preset@$rev" --output "$new" --no-input)
+    rm -rf "$new"
+    if [[ -f "$card" && -d "$dir/parameter" && -z "${1:-}" ]]; then
+        echo "  trying the GGUFs already here"
+        if "${fetch[@]}" --origin "checkpoint=$dir/parameter" > "$LOOM_DIR/fetch.log" 2>&1; then done=true
+        else echo "  they do not (all) fit this revision — fetching"; rm -rf "$new"; fi
+    fi
+    [[ "$done" == true ]] || "${fetch[@]}" || return 1
+    _loom_package_complete "$new/${card##*/}" "$rev" || { echo "Error: the package in $new is not complete"; return 1; }
+    if [[ -d "$dir" ]]; then
+        rm -rf "$dir.old"; mv "$dir" "$dir.old" || return 1
+    fi
+    mv "$new" "$dir" || return 1
+    rm -rf "$dir.old"
+    _loom_package_complete "$card" "$rev" || { echo "Error: the package in $dir is not complete"; return 1; }
+}
+
+# outdated: Loom itself against PyPI, and each package against its repo — fixes
+# come in the package as often as in Loom.
+_outdated_loom() {
+    local entry seen="" ver latest rev head files
+    local -a f
+    for entry in "${_MODELS[@]}"; do
+        IFS='|' read -r -a f <<< "$entry"
+        _resolve_model "${f[0]}" && [[ "$_r_backend" == loom ]] || continue
+        [[ -n "$seen" ]] || printf '\n\033[1mLoom\033[0m\n'
+        ver=$(_loom_version)
+        if [[ " $seen " != *" $ver "* ]]; then
+            seen+=" $ver"
+            latest=$(curl -sf -m 20 https://pypi.org/pypi/hrx-loom/json | jq -r '.info.version // empty' 2>/dev/null)
+            if [[ -z "$latest" ]]; then echo "  hrx-loom $ver: cannot ask PyPI"
+            elif _newer "$latest" "$ver"; then
+                echo "  hrx-loom $ver — $latest is out (https://github.com/ROCm/hrx-system/releases)"
+                _news "Loom $ver → $latest"
+            else echo "  hrx-loom $ver — current"; fi
+        fi
+        rev=$(_loom_arg revision) || continue
+        head=$(curl -sf -m 20 "https://huggingface.co/api/models/$_r_hf_repo" | jq -r '.sha // empty' 2>/dev/null)
+        if [[ -z "$head" ]]; then echo "  ${f[0]}: package ${rev:0:8}: cannot ask Hugging Face"
+        elif [[ "$head" == "$rev"* ]]; then echo "  ${f[0]}: package ${rev:0:8} — current"
+        else
+            files=$(_loom_same_files "$_r_hf_repo" "$rev" "$head")
+            echo "  ${f[0]}: package ${rev:0:8} — ${head:0:8} is out, $files:"
+            curl -sf -m 20 "https://huggingface.co/api/models/$_r_hf_repo/commits/main" |
+                jq -r --arg r "$rev" 'map(.id) as $ids | ($ids | map(startswith($r)) | index(true)) as $i
+                    | .[:($i // 5)][:8][] | "      \(.date[:10])  \(.title[:100])"' 2>/dev/null
+            _news "${f[0]}: Loom package ${rev:0:8} → ${head:0:8} ($files)"
+        fi
+    done
+}
+
+# Whether two revisions of a package name the same model files.
+_loom_same_files() {
+    local r; local -a sums=()
+    for r in "$2" "$3"; do
+        sums+=("$(curl -sfL -m 20 "https://huggingface.co/$1/resolve/$r/model.json" |
+            jq -cS '[.origins.checkpoint, [.variants[] | .. | .files? // empty | .[] | (.origin? // .)]]' 2>/dev/null)")
+    done
+    if [[ -z "${sums[0]}" || -z "${sums[1]}" ]]; then echo "its model files unknown"
+    elif [[ "${sums[0]}" == "${sums[1]}" ]]; then echo "the same model files"
+    else echo "other model files"; fi
+}
+
 # The resident memory of a container's processes, in MiB.
 _container_rss_mib() {
     local c sum=0
@@ -1458,6 +1846,8 @@ _start_proxy() {
         # halogen speaks the Messages API itself since 0.15.1; the proxy's own
         # translation stays for an older image, or to compare.
         [[ "${LLMCTL_HALOGEN_TRANSLATE:-0}" == 1 ]] && backend_env+=(LLM_TRANSLATE_MESSAGES=1)
+    elif _slot_is_loom "$slot"; then
+        _loom_proxy_env
     elif [[ "${proxy_kind:-}" == gufo ]] || _slot_is_gufo "$slot"; then
         # gufo's own /v1/messages splits the thinking off and handles tools since
         # 0.10.0 (0.4.0 still handed it back inside the text, "</think>" and
@@ -2067,7 +2457,7 @@ cmd_start() {
         harden=true
         _check_token_file || exit 1
         case "$_r_backend" in
-            llama|halogen|gufo) [[ -z "$max_predict" ]] && max_predict="$TUNNEL_MAX_PREDICT_DEFAULT" ;;
+            llama|halogen|gufo|loom) [[ -z "$max_predict" ]] && max_predict="$TUNNEL_MAX_PREDICT_DEFAULT" ;;
         esac
     fi
     if [[ "$tunnel" == true ]]; then
@@ -2085,9 +2475,9 @@ cmd_start() {
     case "$_r_backend" in
         llama) [[ "$tunnel" == true ]] && start_proxy=true ;;   # the tunnel reaches the proxy only
         # Their proxy is what speaks the Messages API, so it always runs.
-        halogen|gufo) start_proxy=true ;;
+        halogen|gufo|loom) start_proxy=true ;;
         comfyui|tts|audiocpp) ;;
-        *) echo "Error: model '$name' names an unknown backend '$_r_backend' in models.conf (llama, halogen, gufo, comfyui, tts or audiocpp)"; exit 1 ;;
+        *) echo "Error: model '$name' names an unknown backend '$_r_backend' in models.conf (llama, halogen, gufo, loom, comfyui, tts or audiocpp)"; exit 1 ;;
     esac
     if [[ -n "$output_dir" && "$_r_backend" != comfyui ]]; then
         echo "Error: --output is for comfyui models — '$name' generates no images"; exit 1
@@ -2160,6 +2550,11 @@ cmd_start() {
     fi
     if [[ "$_r_backend" == gufo ]]; then
         _start_gufo
+        _tunnel_llm_slot
+        return
+    fi
+    if [[ "$_r_backend" == loom ]]; then
+        _start_loom
         _tunnel_llm_slot
         return
     fi
@@ -2467,7 +2862,7 @@ _is_llmctl_process() {
        "$cmdline" == *"--name $HALOGEN_CONTAINER_PREFIX"* || "$cmdline" == *"--name $GUFO_CONTAINER_PREFIX"* ||
        "$cmdline" == *"/main.py --listen "*" --base-directory "* ||
        "$cmdline" == *"$TTS_SERVER_SCRIPT"* || "$cmdline" == *"$IMAGES_SERVER_SCRIPT"* ||
-       "$cmdline" == *"--config $AUDIOCPP_CONF_DIR/"* ]]
+       "$cmdline" == *"--config $AUDIOCPP_CONF_DIR/"* || "$cmdline" == *"--model=$LOOM_CONF_DIR/"* ]]
 }
 
 # The slots this machine currently has something on, ascending. Nothing keeps a
@@ -2536,6 +2931,11 @@ _slot_model_label() {
         label=$(_label_for_model_path "$path") || label="$(basename "$path")"
         echo "$label"; return 0
     fi
+    if _is_loom_argv; then
+        local lname; lname=$(_loom_setting name)
+        if _resolve_model "$lname"; then echo "$_r_label"; else echo "$lname"; fi
+        return 0
+    fi
     if _is_comfyui_argv; then
         local path label
         path=$(_argv_flag --models-directory) || { echo "unknown"; return 1; }
@@ -2591,6 +2991,7 @@ _stop_slot() {
         _read_argv "$server_pid" && _is_comfyui_argv && kind="ComfyUI"
         _read_argv "$server_pid" && _is_tts_argv && kind="speech server"
         _read_argv "$server_pid" && _is_audiocpp_argv && kind="audio.cpp"
+        _read_argv "$server_pid" && _is_loom_argv && kind="loom"
         kill "$server_pid" 2>/dev/null
         # Until it is gone: a restart on the same slot needs the port free, and
         # ComfyUI takes a moment to let go of it. SIGKILL after 15 s.
@@ -2683,12 +3084,12 @@ cmd_presets() {
 # the first look: qwen-vl's 3 KB, loaded in 3 s, then never 'listening'.)
 # Whether a server log (on stdin) announces that the server listens on $1:
 # llama-server, gufo, halogen (uvicorn, once the engine behind it answers),
-# ComfyUI (the address of its web UI), tts and audio.cpp.
+# ComfyUI (the address of its web UI), tts, audio.cpp and Loom (a JSON event).
 _log_says_listening() {
     local port="$1"
     # Not tied to who says it: llama.cpp has renamed the function that logs the
     # line ("llama_server:", since v1.1 "server_on_li:"); the port is what counts.
-    grep -Eq "listening on https?://[^[:space:]]*:${port}([^0-9]|\$)|Uvicorn running on http://|To see the GUI go to: https?://[^[:space:]]*:${port}([^0-9]|\$)"
+    grep -Eq "listening on https?://[^[:space:]]*:${port}([^0-9]|\$)|\"event\":\"ready\",\"address\":\"[^\"]*:${port}\"|Uvicorn running on http://|To see the GUI go to: https?://[^[:space:]]*:${port}([^0-9]|\$)"
 }
 
 _wait_for_slot() {
@@ -2833,11 +3234,11 @@ cmd_preset() {
 
         e_model+=("$m"); e_slot+=("$s"); e_flags+=("${eff[*]}"); e_label+=("$_r_label")
         e_cmd+=("$out")
-        # A halogen or gufo slot always has its proxy, asked for or not; so does a
+        # A halogen, gufo or loom slot always has its proxy, asked for or not; so does a
         # tunnelled LLM slot, in token mode.
         local tunnelled_llm=false
         [[ " ${eff[*]} " == *" --tunnel "* && "$_r_backend" != comfyui ]] && tunnelled_llm=true
-        if [[ " ${eff[*]} " == *" --proxy "* || "$_r_backend" == halogen || "$_r_backend" == gufo || "$tunnelled_llm" == true ]]; then
+        if [[ " ${eff[*]} " == *" --proxy "* || "$_r_backend" == halogen || "$_r_backend" == gufo || "$_r_backend" == loom || "$tunnelled_llm" == true ]]; then
             e_proxy+=(true); else e_proxy+=(false); fi
         e_harden+=("$tunnelled_llm")
         # A ComfyUI slot's tunnel and the vision model its image API asks.
@@ -3203,7 +3604,8 @@ _memory_check_start() {
     local s hs=""
     # gufo, like halogen, holds memory outside the GTT pool (its weights as RSS):
     # beside either, a start has to be weighed.
-    for s in $(_container_slots); do [[ "$s" != "$slot" ]] && hs="$s"; done
+    # Loom takes its memory only as it works: what it holds now says little.
+    for s in $(_container_slots) $(_loom_slots); do [[ "$s" != "$slot" ]] && hs="$s"; done
     [[ -n "$hs" || "$starting_halogen" == true ]] || return 0
     local total=$(( $(_gtt_total_bytes) / 1048576 ))
     (( total > 0 )) || return 0
@@ -3231,7 +3633,7 @@ _memory_check_start() {
     local budget=$(( total - outside - GTT_RESERVE_MIB ))
     (( running + need <= budget )) && return 0
     local beside
-    beside="$(_slot_container_kind "$hs" 2>/dev/null || echo halogen) on slot $hs"
+    beside="$(_slot_container_kind "$hs" 2>/dev/null || { _slot_is_loom "$hs" && echo loom; } || echo halogen) on slot $hs"
     [[ -n "$hs" ]] || beside="the slots that run"
     echo "Error: not enough memory beside $beside:"
     echo "       this start needs $(_gib "$need") ($how); running: ${held[*]:-nothing} ($(_gib "$running"));"
@@ -3257,6 +3659,7 @@ _record_footprint() {
     local slot="$1" mode="${2:-}" pid mib key label
     pid=$(_slot_server_pid "$slot") || return 0
     _read_argv "$pid" || return 0
+    _is_loom_argv && return 0       # grows with use: the estimate is the better guide
     key=$(_footprint_key "${_ARGV[*]}")
     if [[ "$mode" == if-new ]]; then
         grep -q "^$key	" "$FOOTPRINT_FILE" 2>/dev/null && return 0
@@ -3340,6 +3743,15 @@ _estimate_cmd_mib() {
     local i bytes=0 f
     if [[ "${w[1]:-}" == */main.py ]]; then
         echo 1024; return          # ComfyUI idle; its workflows load later
+    fi
+    # Loom: the files its package names, and KV and working memory on top.
+    # Measured with Mistral 5 Nano: 53.9 GiB of files, 65 GiB GTT after the bench.
+    if [[ "$1" == *" --model=$LOOM_CONF_DIR/"* ]]; then
+        local -a _ARGV=("${w[@]}")
+        if _resolve_model "$(_loom_setting name)"; then
+            while IFS= read -r f; do bytes=$(( bytes + $(stat -Lc%s "$f" 2>/dev/null || echo 0) )); done < <(_loom_files "${_r_model//\~/$HOME}")
+        fi
+        echo $(( bytes / 1048576 + LOOM_WORK_MIB )); return
     fi
     for (( i=0; i < ${#w[@]} - 1; i++ )); do
         case "${w[i]}" in
@@ -3456,7 +3868,7 @@ _preset_memory_check() {
             how="measured"
         else
             mib=$(_estimate_cmd_mib "${e_cmd[i]}"); how="weights only — not measured yet"
-            [[ " ${e_cmd[i]} " == *" --name $HALOGEN_CONTAINER_PREFIX"* || " ${e_cmd[i]} " == *" --name $GUFO_CONTAINER_PREFIX"* ]] && how="estimate — not measured yet"
+            [[ " ${e_cmd[i]} " == *" --name $HALOGEN_CONTAINER_PREFIX"* || " ${e_cmd[i]} " == *" --name $GUFO_CONTAINER_PREFIX"* || "${e_cmd[i]}" == *" --model=$LOOM_CONF_DIR/"* ]] && how="estimate — not measured yet"
             estimated=1
         fi
         _resolve_model "${e_model[i]}" && [[ "$_r_backend" == comfyui ]] && { comfy="${e_model[i]}"; how="idle; workflows load on top"; }
@@ -3553,6 +3965,10 @@ _capture_slot() {
     fi
     if _is_gufo_argv; then
         _capture_gufo_slot "$slot"
+        return
+    fi
+    if _is_loom_argv; then
+        _capture_loom_slot "$slot"
         return
     fi
     if _is_comfyui_argv; then
@@ -3994,6 +4410,10 @@ _describe_server() {
         _describe_gufo "$pid" "$indent"
         return 0
     fi
+    if _is_loom_argv; then
+        _describe_loom "$indent"
+        return 0
+    fi
     if _is_comfyui_argv; then
         _describe_comfyui "$pid" "$indent"
         return 0
@@ -4202,6 +4622,7 @@ cmd_status() {
             _read_argv "$server_pid" && _is_comfyui_argv && kind="comfyui     "
             _read_argv "$server_pid" && _is_tts_argv && kind="tts         "
             _read_argv "$server_pid" && _is_audiocpp_argv && kind="audiocpp    "
+            _read_argv "$server_pid" && _is_loom_argv && kind="loom        "
             echo "Slot $slot: $kind (PID: $server_pid) on :$port_server$preset_note"
             # A loaded server's footprint, for preset's memory balance, when
             # none is known yet. Not ComfyUI's: it swings with every workflow;
@@ -4308,7 +4729,7 @@ cmd__complete() {
         cache-stats)   (( k == 0 )) && _log_slots ;;
         logs) (( k == 0 )) && _log_slots; printf '%s\n' --proxy -f -n ;;
         env)
-            case $k in 0) _complete_models llama halogen ;; 1) echo "$slot_nums" ;; esac
+            case $k in 0) _complete_models llama halogen gufo loom ;; 1) echo "$slot_nums" ;; esac
             printf '%s\n' --proxy --direct ;;
         download) (( k == 0 )) && { _complete_models; echo all; }; printf '%s\n' --check --force --from ;;
         update)   (( k == 0 )) && _complete_models comfyui; echo --torch ;;
@@ -4677,7 +5098,8 @@ cmd_prune() {
             [[ "$word" == /* ]] && refs+=("$(realpath -m "$word")")
         done
         # halogen mounts the checkpoint's directory: tokenizer, n-gram table, vision.
-        [[ "$_r_backend" == halogen ]] && whole+=("$(dirname "$(realpath -m "${_r_model//\~/$HOME}")")")
+        # loom reads what its package names, below the package's directory.
+        [[ "$_r_backend" == halogen || "$_r_backend" == loom ]] && whole+=("$(dirname "$(realpath -m "${_r_model//\~/$HOME}")")")
     done
     local -a cand=() why=()
     local d p r used named
@@ -4711,6 +5133,15 @@ cmd_prune() {
         while IFS= read -r p; do
             [[ -n "$p" ]] && { cand+=("$p"); why+=("no ComfyUI workflow names it"); }
         done < <(python3 "$COMFYUI_MODELS_SCRIPT" orphans "$c_wf" "$c_models" 2>/dev/null)
+    done
+
+    # Loom versions models.conf has moved on from.
+    local looms=" "
+    for entry in "${_MODELS[@]}"; do _resolve_model "${entry%%|*}" && [[ "$_r_backend" == loom ]] && looms+="$(_loom_version) "; done
+    for d in "$LOOM_DIR"/*/; do
+        [[ -d "$d" ]] || continue
+        d="${d%/}"
+        [[ "$looms" == *" ${d##*/} "* ]] || { cand+=("$d"); why+=("no entry in models.conf runs this Loom version"); }
     done
 
     # The voice-design venv, once ComfyUI's serves instead.
@@ -4968,6 +5399,8 @@ cmd_outdated() {
         fi
     done
 
+    _outdated_loom
+
     # Against the newest stable release (a v-tag, GitHub's "latest"), not master:
     # a build at or past it is current; master's lead is only shown.
     printf '\n\033[1mllama.cpp builds\033[0m\n'
@@ -5147,6 +5580,7 @@ cmd_outdated() {
     for entry in "${_MODELS[@]}"; do
         IFS='|' read -r -a f <<< "$entry"
         _resolve_model "${f[0]}" || continue
+        [[ "$_r_backend" == loom ]] && continue          # its package: above
         [[ -n "$_r_hf_repo" && -e "${_r_model//\~/$HOME}" ]] || continue
         model_dir=$(_model_dl_dir "$_r_model" "$_r_hf_dir" "$_r_hf_includes")
         report=$( {
@@ -5252,6 +5686,10 @@ cmd_cache_stats() {
             echo "Slot $slot: gufo — no prompt cache statistics (each response's usage carries its own cache hit)"
             continue
         fi
+        if grep -q '^Backend:  loom' "$log"; then
+            echo "Slot $slot: loom — no prompt cache statistics (each response's usage carries its own cache hit)"
+            continue
+        fi
         if _slot_is_halogen "$slot"; then
             # Its log has no per-task token counts; the server keeps its own tally.
             echo "Slot $slot: halogen, from :$(( PORT_BASE_SERVER + slot ))/cache"
@@ -5330,6 +5768,11 @@ cmd_clear_kv() {
         fi
         if _slot_is_tts "$slot"; then
             echo "Slot $slot: speech holds nothing between requests — each one loads and frees its model."
+            continue
+        fi
+        if _slot_is_loom "$slot"; then
+            echo "Slot $slot: loom drops old conversations itself when it needs the room. For a hard reset:"
+            echo "        $PROG stop $slot and start it again."
             continue
         fi
         if _slot_is_gufo "$slot"; then
@@ -5562,7 +6005,7 @@ cmd_env() {
 
     local port_target="$port_server" via="server"
     # halogen speaks no Messages API; only its proxy does, and it always runs.
-    if [[ "$_r_backend" == halogen || "$_r_backend" == gufo ]]; then
+    if [[ "$_r_backend" == halogen || "$_r_backend" == gufo || "$_r_backend" == loom ]]; then
         [[ "$want" == direct ]] && echo "Note: $_r_backend is reached through its proxy only — it translates the Messages API." >&2
         want="proxy"
     fi
@@ -5624,6 +6067,11 @@ cmd_env() {
             gctx=$(_argv_flag --context)
         fi
         val[CLAUDE_CODE_MAX_CONTEXT_TOKENS]="${gctx:-$_r_ctx}"
+    fi
+    if [[ "$_r_backend" == loom ]]; then
+        local lctx="" lpid=""
+        if lpid=$(_slot_server_pid "$slot") && _read_argv "$lpid" && _is_loom_argv; then lctx=$(_loom_setting ctx); fi
+        val[CLAUDE_CODE_MAX_CONTEXT_TOKENS]="${lctx:-$_r_ctx}"
     fi
     local var
     for var in "${_ENV_VARS[@]}"; do
@@ -5794,7 +6242,7 @@ bench_model() {
         echo "  Skipping $m_label: model file not found"
         return
     fi
-    if _resolve_model "$m_name" && [[ "$_r_backend" == halogen || "$_r_backend" == gufo ]]; then
+    if _resolve_model "$m_name" && [[ "$_r_backend" == halogen || "$_r_backend" == gufo || "$_r_backend" == loom ]]; then
         bench_halogen "$m_name" "$model_path" "$m_label" "$full_mode" "$result_file"
         return
     fi
@@ -5862,8 +6310,13 @@ bench_halogen() {
             slot="$s"; break
         fi
     done
+    if [[ "$_r_backend" == loom ]]; then
+        for s in $(_loom_slots); do
+            if pid=$(_slot_server_pid "$s") && _read_argv "$pid" && [[ "$(_loom_setting name)" == "$m_name" ]]; then slot="$s"; break; fi
+        done
+    fi
     if [[ -z "$slot" ]]; then
-        echo "  Skipping $m_label: halogen is measured on a running server — start it first:"
+        echo "  Skipping $m_label: $_r_backend is measured on a running server — start it first:"
         echo "    $PROG start $m_name   (or a preset naming it), then $PROG bench $m_name"
         return
     fi
@@ -5874,7 +6327,7 @@ bench_halogen() {
     # Prompt lengths in tokens; --full adds the long end, where prefill slows.
     local -a sizes=(1000 8000 32000)
     [[ "$full_mode" == "full" ]] && sizes+=(64000 128000)
-    echo "  $m_label — halogen on slot $slot"
+    echo "  $m_label — $_r_backend on slot $slot"
     python3 "$HALOGEN_BENCH_SCRIPT" --url "http://127.0.0.1:$(( PORT_BASE_SERVER + slot ))" \
         --record "$result_file" --model-name "$m_name" --model "$model_path" \
         --binary "$_r_binary" "${sizes[@]}" || echo "    FAILED — see $result_file"
@@ -6066,6 +6519,8 @@ cmd_help() {
     printf "  %-20s %s\n" ""                      "  gufo models (backend=gufo) run gufo in podman, always with their proxy (it passes"
     printf "  %-20s %s\n" ""                      "    /v1/messages through); --ctx and --parallel size the KV it reserves at start, --spec off drops"
     printf "  %-20s %s\n" ""                      "    the draft; no --cache-ram, --similarity or --gpu-priority"
+    printf "  %-20s %s\n" ""                      "  loom models (backend=loom) run AMD's Loom (preview), always with their proxy, which sets"
+    printf "  %-20s %s\n" ""                      "    --reasoning, --temp, --top-p and --max-predict; no --cache-ram, --similarity or --gpu-priority"
     printf "  %-20s %s\n" ""                      "  comfyui models (backend=comfyui) run ComfyUI with its web UI on the server port;"
     printf "  %-20s %s\n" ""                      "    only --host, --verbose, --clear-logs, --output DIR (where images go) and --proxy apply;"
     printf "  %-20s %s\n" ""                      "    --proxy: OpenAI image API (/v1/images/generations, /edits) on the proxy port"
@@ -7179,6 +7634,11 @@ _download_target() {
                 _download_comfyui "" ""
                 continue
             fi
+            if [[ "$_r_backend" == loom ]]; then
+                echo "=== $m_label ==="
+                _loom_setup "$force"
+                continue
+            fi
             if [[ -z "$m_hf_repo" ]]; then
                 echo "  Skipping $m_label: no download info configured"
                 continue
@@ -7216,6 +7676,7 @@ _download_target() {
         echo "No download info configured for model: $target"
         return 1
     fi
+    [[ "$_r_backend" == loom ]] && { _loom_setup "$force"; return; }
 
     local model_dir
     model_dir=$(_model_dl_dir "$_r_model" "$_r_hf_dir" "$_r_hf_includes")
