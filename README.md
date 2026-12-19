@@ -974,10 +974,12 @@ three runs, so the 4-bit weights cost nothing measurable against Q8_0.
 
 From 0.23.6 halogen drafts with a block drafter if its file
 (`qwen4-35b-a3b-dflash2-mixed.hgn`) lies beside the checkpoint. The entry turns
-it off with `HALOGEN_DF2_FILE=none` and does not download it: on 0.23.7, one
-request at a time, two starts each, alternating (2026-12-18), prose came at
-88–96 t/s with it and 94–101 without, code at 135–155 and 143–148. Several
-requests at once were not measured.
+it off with `HALOGEN_DF2_FILE=none` and does not download it. On 0.23.7 it cost
+speed (prose 88–96 t/s with it, 94–101 without). 0.23.9 uses it only where the
+draft head already does well, and no longer loses by it, but gains nothing
+either: over 22 prompts (prose, code, German, a code review, behind a long text;
+two starts each, alternating, 2026-12-19) the mean differs by 0.1 %, and two
+requests at once come at 151 t/s with and without it.
 
 ## The gufo backend
 
@@ -1197,6 +1199,12 @@ the spread (3665–3877 against 3610–3714), and writes as fast. The test answe
 the same, follow-ups and image descriptions worded a little differently. `flash` and
 `qwen-halogen`, one run each, give the same answers and image descriptions as on
 0.23.7 the day before, at the same speed within a few percent.
+halogen 0.23.9 (a crash fixed and a more careful block drafter, both Qwen4):
+measured 2026-12-19, `qwen4-halogen` twice, alternating with 0.23.8: the same
+test answers, follow-ups and image descriptions, at the same speed. From 0.23.6
+to 0.23.8 the server could exit on very short replies with thinking on: asked for
+1–16 tokens that way, 0.23.8 went down in both runs, 0.23.9 answered all 112
+requests. `flash` and `qwen-halogen` as before (one run each).
 gufo 0.43.0 (0.42–0.43: LoRA, further models, fixes): all three gufo models the
 same answers, image descriptions and streamed `/v1/messages`, byte for byte
 (measured 2026-12-18, three runs of flash-gufo, two of the others, alternating
