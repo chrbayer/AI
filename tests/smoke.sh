@@ -137,7 +137,7 @@ CONF
 check "halogen-server (0.1.x) is refused" "no longer supported"                -- "$L" start old-halogen 1 --print-cmd
 
 # ── loom backend ─────────────────────────────────────────────
-check "loom start names its settings"    "/loom/mistral-nano-1,package=daaf26f5,ctx=262144.json" -- "$L" start mistral-nano 1 --print-cmd
+check "loom start names its settings"    "/loom/mistral-nano-1,package=0f0e1e17,ctx=262144.json" -- "$L" start mistral-nano 1 --print-cmd
 check "loom start runs the pinned version" "/loom/0.3.0/bin/loom-serve --model=" -- "$L" start mistral-nano 1 --print-cmd
 check "loom start carries every option"  "ctx=131072,parallel=2,spec=off,effort=low,temp=0.3,top-p=0.9,max=4096.json" -- "$L" start mistral-nano 1 --ctx 131072 --parallel 2 --spec off --reasoning low --temp 0.3 --top-p 0.9 --max-predict 4096 --print-cmd
 check "loom refuses --reasoning off"     "always thinks"         -- "$L" start mistral-nano 1 --reasoning off --print-cmd

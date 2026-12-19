@@ -1190,6 +1190,13 @@ follow-ups, one of two image descriptions worded differently; it reads prompts
 about 11 % faster (3576–3650 against 3208–3278 t/s at 26K) and describes a
 picture in 1.8 instead of 2.0 s. The block drafter made it write more slowly
 (see [there](#qwen4-35b-a3b-on-halogen-qwen4-halogen)), so it is switched off.
+halogen 0.23.8 (faster prefill for Qwen4 on long prompts; nothing else):
+measured 2026-12-19, `qwen4-halogen` twice, alternating with 0.23.7. It reads a
+105K-token prompt 12–13 % faster (3449–3481 against 3077–3078 t/s), at 26K within
+the spread (3665–3877 against 3610–3714), and writes as fast. The test answers are
+the same, follow-ups and image descriptions worded a little differently. `flash` and
+`qwen-halogen`, one run each, give the same answers and image descriptions as on
+0.23.7 the day before, at the same speed within a few percent.
 gufo 0.43.0 (0.42–0.43: LoRA, further models, fixes): all three gufo models the
 same answers, image descriptions and streamed `/v1/messages`, byte for byte
 (measured 2026-12-18, three runs of flash-gufo, two of the others, alternating
@@ -1266,18 +1273,21 @@ llmctl start mistral-nano 1       # vision is always there, loaded at the first 
 eval "$(llmctl env mistral-nano 1)"
 ```
 
-Measured 2026-12-19 (Loom 0.3.0, package `fc8bee78`, two runs; llama.cpp
-b13467, a pre-release, Vulkan, the same GGUF without its MTP head, which slowed it). The pinned package
-`daaf26f5` was as fast in one run, at 65 GiB:
+Measured 2026-12-19 (Loom 0.3.0, package `0f0e1e17`, two runs; llama.cpp
+b13467, a pre-release, Vulkan, the same GGUF without its MTP head, which slowed
+it):
 
 | | prefill 26K | prose | code | two at once | short reply | GTT |
 |---|---|---|---|---|---|---|
-| **Loom** | 2477–2500 t/s | 56 | 71–80 | 97–100 | 0.45 s | 63 GiB |
+| **Loom** | 2494–2507 t/s | 54–56 | 79–83 | 92–96 | 0.43 s | 62 GiB |
 | llama.cpp | 580 t/s | 32.5 | 33 | – | – | 57 GiB |
 
-On the [C/C++ coding test](#cc-coding-test-llmctl-eval) at `--reasoning high` it
-scored 91.4 at 245 s a task (one run), and 93.7 at 242 s with an older package
-(three runs); `flash` 95.9 at 419 s, `qwen4-halogen` 87.1 at 110 s. It lost most on
+Against package `daaf26f5`, alternating, it gives the same answers and writes code
+about 9 % faster, prose about 4 % more slowly (but 6 % faster behind 26K tokens).
+
+On the [C/C++ coding test](#cc-coding-test-llmctl-eval) at `--reasoning high`
+`daaf26f5` scored 91.4 at 245 s a task (one run), a package before it 93.7 at
+242 s (three runs); `flash` 95.9 at 419 s, `qwen4-halogen` 87.1 at 110 s. It lost most on
 one task, where it thought until the 32768-token cap.
 
 Why only this model: the packages for Qwen4-35B and Qwen3.6-35B were measured too
@@ -1294,7 +1304,7 @@ writes prose only 5–13 % faster, takes 9–10 s instead of 2–4 s for a pictu
   version beside the old one and swaps the package, taking over GGUFs that still
   fit. `prune` offers Loom versions no entry runs.
 - **Settings** go into a document per slot (`~/.local/state/llmctl/loom/`), whose
-  file name spells them out — `mistral-nano-1,package=daaf26f5,ctx=262144.json` —
+  file name spells them out — `mistral-nano-1,package=0f0e1e17,ctx=262144.json` —
   so `preset`, `status` and `preset-save` read them from the command line.
 - **Its proxy always runs.** Loom has no Messages API, refuses image URLs and takes
   no samplers, effort or token cap at its start; the proxy translates, fetches, and
@@ -3371,7 +3381,7 @@ them are served by the Vulkan build — the ROCm build is opt-in per model
 - **scout-orig** — the same Llama 4 Scout as Meta made it, i1-Q5_K_M: clean German, but it refuses and lectures
 - **r1** — DeepSeek-R1-Distill-Llama-70B Uncensored v2 Unbiased Reasoner, i1-Q5_K_M, 128K ctx
 - **mistral** — Mistral-Medium-3.5-128B, UD-Q5_K_XL, 32K ctx
-- **mistral-nano** — Mistral 5 Nano (95B MoE, 7B active, preview) on the [loom backend](#the-loom-backend), unsloth UD-Q4_K_XL with MTP and vision, 256K ctx (1M via `--ctx 1048576`); prose 56 / code 71–80 t/s, ~65 GiB GTT; always thinks
+- **mistral-nano** — Mistral 5 Nano (95B MoE, 7B active, preview) on the [loom backend](#the-loom-backend), unsloth UD-Q4_K_XL with MTP and vision, 256K ctx (1M via `--ctx 1048576`); prose 54–56 / code 79–83 t/s, ~62 GiB GTT; always thinks
 - **diamond** — L3.3-70B Magnum Diamond, i1-Q5_K_M, 32K ctx; drafted by the same Llama-3.2-1B (~2.0×)
 - **magnum** — Magnum-v4-72B, Q6_K, 32K ctx; a Qwen2.5-72B fulltune, drafted by Qwen2.5-1.5B-Instruct Q4_K_M (~2.0×)
 - **qwen-gufo** — the same Qwen3.8-27B uncensored Q8 on the [gufo backend](#the-gufo-backend), DFlash2 draft, 64K per session (256K in preset `qwen-gufo-256k`), vision via `--mmproj`; prefill 30–55 % and code decoding ~2× faster than `qwen`
