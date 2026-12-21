@@ -1205,11 +1205,21 @@ test answers, follow-ups and image descriptions, at the same speed. From 0.23.6
 to 0.23.8 the server could exit on very short replies with thinking on: asked for
 1–16 tokens that way, 0.23.8 went down in both runs, 0.23.9 answered all 112
 requests. `flash` and `qwen-halogen` as before (one run each).
+halogen 0.23.11 (0.23.10–0.23.11: faster long prompts for Qwen4, Loom packages):
+measured 2026-12-21, `qwen4-halogen` twice, alternating with 0.23.9. It reads 1K
+and 8K prompts 5–6 % faster (2816 against 2686, 3998 against 3779 t/s), 26K as
+fast, and writes as fast; the same answers, and no reply of the 56 very short ones
+with thinking failed. `flash` and `qwen-halogen` (one run each) the same answers
+at the same speed as on 0.23.9.
 gufo 0.43.0 (0.42–0.43: LoRA, further models, fixes): all three gufo models the
 same answers, image descriptions and streamed `/v1/messages`, byte for byte
 (measured 2026-12-18, three runs of flash-gufo, two of the others, alternating
 with 0.41.0). flash-gufo reads prompts 1–2 % faster (1641–1649 against
 1611–1622 t/s at 26K), the rest the same within the spread.
+gufo 0.44.0 (benchmark tooling, TP over RDMA, a native NemoChonk extension, fixes):
+all three gufo models the same answers and image descriptions as on 0.43.0, at the
+same speed within the spread, starting 2–4 s sooner (measured 2026-12-21, three runs
+of flash-gufo, two of the others, alternating).
 
 `flash-gufo-unc` is the uncensored Flash-Next on gufo: vmlinux's Q4 Mix of
 orcarouter's Qwen3.8-Flash-Next-Uncensored (one file, 110 GB), with the MTP
@@ -1281,13 +1291,13 @@ llmctl start mistral-nano 1       # vision is always there, loaded at the first 
 eval "$(llmctl env mistral-nano 1)"
 ```
 
-Measured 2026-12-19 (Loom 0.3.0, package `d7abdb56`, two runs; llama.cpp
+Measured 2026-12-21 (Loom 0.3.0, package `10f5c6f8`, two runs; llama.cpp
 b13467, a pre-release, Vulkan, the same GGUF without its MTP head, which slowed
-it):
+it, 2026-12-19):
 
 | | prefill 26K | prose | code | two at once | short reply | GTT |
 |---|---|---|---|---|---|---|
-| **Loom** | 2489–2497 t/s | 55–56 | 77–79 | 95–100 | 0.43 s | 63 GiB |
+| **Loom** | 2531–2571 t/s | 56–62 | 74–81 | 95–100 | 0.42 s | 63 GiB |
 | llama.cpp | 580 t/s | 32.5 | 33 | – | – | 57 GiB |
 
 Do not stay on the packages `7b3a3e7e` and `0f0e1e17` (the latter in llmctl 1.111.1
@@ -1297,7 +1307,11 @@ answers and writes code about 6 % more slowly. With two and four requests at onc
 it copied 25 lines of random data exactly, 64 times out of 64; so did `0f0e1e17`
 (32 of 32). Longer greedy texts may part from those of a request alone, in wording
 only: with `d7abdb56` at the same places in both runs, with `0f0e1e17` at further
-ones that changed from round to round.
+ones that changed from round to round. `10f5c6f8` (2026-12-21, alternating with
+`d7abdb56`) gives the same answers but for two thinking passages, writes prose
+behind a long prompt and with sampling 4–7 % faster, code and prefill as fast; the
+copies with two and four at once were all exact, longer texts part at the same
+places in both runs.
 
 On the [C/C++ coding test](#cc-coding-test-llmctl-eval) at `--reasoning high`
 `daaf26f5` scored 91.4 at 245 s a task (one run), a package before it 93.7 at
@@ -1318,7 +1332,7 @@ writes prose only 5–13 % faster, takes 9–10 s instead of 2–4 s for a pictu
   version beside the old one and swaps the package, taking over GGUFs that still
   fit. `prune` offers Loom versions no entry runs.
 - **Settings** go into a document per slot (`~/.local/state/llmctl/loom/`), whose
-  file name spells them out — `mistral-nano-1,package=d7abdb56,ctx=262144.json` —
+  file name spells them out — `mistral-nano-1,package=10f5c6f8,ctx=262144.json` —
   so `preset`, `status` and `preset-save` read them from the command line.
 - **Its proxy always runs.** Loom has no Messages API, refuses image URLs and takes
   no samplers, effort or token cap at its start; the proxy translates, fetches, and
