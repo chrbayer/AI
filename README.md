@@ -1211,6 +1211,14 @@ and 8K prompts 5–6 % faster (2816 against 2686, 3998 against 3779 t/s), 26K as
 fast, and writes as fast; the same answers, and no reply of the 56 very short ones
 with thinking failed. `flash` and `qwen-halogen` (one run each) the same answers
 at the same speed as on 0.23.9.
+halogen 0.24.2 (0.23.12–0.24.2: faster Qwen4, follow-ups, Loom packages): measured
+2026-12-24, `qwen4-halogen` twice, alternating with 0.23.11. The second pair, both
+warm: prompts 3–8 % faster (3105 against 3010 t/s at 1K, 4244 against 3987 at 8K,
+4080 against 3790 at 26K); decode varies by prompt and is 1 % faster in the mean of
+22. Its test answers are worded differently, with slips on both versions. The first
+token of a follow-up comes after 64 instead of 139 ms (mean); on `flash` after 114
+instead of 196, on `qwen-halogen` after 137 instead of 376 (one run each, the same
+answers, decode as fast).
 gufo 0.43.0 (0.42–0.43: LoRA, further models, fixes): all three gufo models the
 same answers, image descriptions and streamed `/v1/messages`, byte for byte
 (measured 2026-12-18, three runs of flash-gufo, two of the others, alternating
@@ -1220,6 +1228,11 @@ gufo 0.44.0 (benchmark tooling, TP over RDMA, a native NemoChonk extension, fixe
 all three gufo models the same answers and image descriptions as on 0.43.0, at the
 same speed within the spread, starting 2–4 s sooner (measured 2026-12-21, three runs
 of flash-gufo, two of the others, alternating).
+gufo 0.45.0 (faster Flash-Next, fixes): measured 2026-12-24, `flash-gufo` twice,
+alternating with 0.44.0. It writes prose at 47–48 against 43–44 t/s, code at 85–88
+against 77–81, and reads 26K at 1711–1715 against 1640–1656. `flash-gufo-unc` gains
+as much (one run), `qwen-gufo` runs as before (one run each). All test answers are
+the same, byte for byte.
 
 `flash-gufo-unc` is the uncensored Flash-Next on gufo: vmlinux's Q4 Mix of
 orcarouter's Qwen3.8-Flash-Next-Uncensored (one file, 110 GB), with the MTP
@@ -1311,7 +1324,8 @@ ones that changed from round to round. `10f5c6f8` (2026-12-21, alternating with
 `d7abdb56`) gives the same answers but for two thinking passages, writes prose
 behind a long prompt and with sampling 4–7 % faster, code and prefill as fast; the
 copies with two and four at once were all exact, longer texts part at the same
-places in both runs.
+places in both runs. `511734af` has the same programs and weights and only adds a
+preset `chat`, a copy of `chat-1m` for gufo.
 
 On the [C/C++ coding test](#cc-coding-test-llmctl-eval) at `--reasoning high`
 `daaf26f5` scored 91.4 at 245 s a task (one run), a package before it 93.7 at
@@ -1332,7 +1346,7 @@ writes prose only 5–13 % faster, takes 9–10 s instead of 2–4 s for a pictu
   version beside the old one and swaps the package, taking over GGUFs that still
   fit. `prune` offers Loom versions no entry runs.
 - **Settings** go into a document per slot (`~/.local/state/llmctl/loom/`), whose
-  file name spells them out — `mistral-nano-1,package=10f5c6f8,ctx=262144.json` —
+  file name spells them out — `mistral-nano-1,package=511734af,ctx=262144.json` —
   so `preset`, `status` and `preset-save` read them from the command line.
 - **Its proxy always runs.** Loom has no Messages API, refuses image URLs and takes
   no samplers, effort or token cap at its start; the proxy translates, fetches, and

@@ -127,7 +127,7 @@ check "qwen-halogen runs on halogen-flash-server" "halogen-flash-server:"       
 check "qwen-halogen names its ht4 checkpoint" "HALOGEN_CHECKPOINT=/models/qwen38-27b-ht4.hgn" -- "$L" start qwen-halogen 1 --print-cmd
 check "qwen-halogen maps --mmproj"      "HALOGEN_VISION_TOWER=1"                  -- "$L" start qwen-halogen 1 --mmproj --print-cmd
 check "qwen4-halogen names its ht4 checkpoint" "HALOGEN_CHECKPOINT=/models/qwen4-35b-a3b-ht4.hgn" -- "$L" start qwen4-halogen 1 --print-cmd
-check "qwen4-halogen runs 0.23"           "halogen-flash-server:0.23"               -- "$L" start qwen4-halogen 1 --print-cmd
+check "qwen4-halogen runs 0.24"           "halogen-flash-server:0.24"               -- "$L" start qwen4-halogen 1 --print-cmd
 check "qwen4-halogen: block drafter off" "HALOGEN_DF2_FILE=none"                  -- "$L" start qwen4-halogen 1 --print-cmd
 cat >> "$LLMCTL_CONFIG_DIR/models.conf" <<'CONF'
 _model_name="old-halogen"; _model_backend="halogen"; _model_binary="ghcr.io/peonist-ai/halogen:0.1.4"
@@ -137,7 +137,7 @@ CONF
 check "halogen-server (0.1.x) is refused" "no longer supported"                -- "$L" start old-halogen 1 --print-cmd
 
 # ── loom backend ─────────────────────────────────────────────
-check "loom start names its settings"    "/loom/mistral-nano-1,package=10f5c6f8,ctx=262144.json" -- "$L" start mistral-nano 1 --print-cmd
+check "loom start names its settings"    "/loom/mistral-nano-1,package=511734af,ctx=262144.json" -- "$L" start mistral-nano 1 --print-cmd
 check "loom start runs the pinned version" "/loom/0.3.0/bin/loom-serve --model=" -- "$L" start mistral-nano 1 --print-cmd
 check "loom start carries every option"  "ctx=131072,parallel=2,spec=off,effort=low,temp=0.3,top-p=0.9,max=4096.json" -- "$L" start mistral-nano 1 --ctx 131072 --parallel 2 --spec off --reasoning low --temp 0.3 --top-p 0.9 --max-predict 4096 --print-cmd
 check "loom refuses --reasoning off"     "always thinks"         -- "$L" start mistral-nano 1 --reasoning off --print-cmd
