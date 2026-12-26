@@ -906,6 +906,62 @@ class Darkroom(unittest.TestCase):
         self.assertEqual(r.headers["X-Darkroom-Total"], str(len(darkroom.all_jobs())))
         self.assertFalse(client.post(f"/darkroom/api/jobs/{ids[0]}/star", json={"on": False}).get_json()["star"])
 
+    def test_deleted_jobs_lie_in_the_trash_and_come_back(self):
+        import zipfile
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 48), (200, 80, 40)).save(buf, "PNG")
+        made = []
+        for i, state in enumerate(("done", "done", "running", "queued")):
+            j = darkroom.new_job({"action": "edit", "label": "Ändern", "text": str(i)}, [("input.png", buf.getvalue())])
+            (darkroom.job_path(j["id"]) / "result.png").write_bytes(buf.getvalue())
+            darkroom.update_job(j["id"], state=state)
+            made.append(j["id"])
+        while not darkroom._queue.empty():
+            darkroom._queue.get_nowait()
+        client = darkroom.app.test_client()
+
+        def bulk(do, ids):
+            return client.post("/darkroom/api/bulk", json={"do": do, "ids": ids})
+        self.assertEqual(bulk("star", made[:2] + ["../x", "0000"]).get_json()["done"], made[:2])
+        self.assertTrue(darkroom.read_job(made[0])["star"])
+        # several results in one file
+        z = client.get("/darkroom/api/zip?ids=" + ",".join(made))
+        names = zipfile.ZipFile(io.BytesIO(z.data)).namelist()
+        self.assertEqual(sorted(names), sorted(f"ändern-{i}.jpg" for i in made[:2]))          # only what is done
+        self.assertEqual(client.get("/darkroom/api/zip?ids=" + made[2]).status_code, 404)
+        # the running one stays, the waiting one is called off
+        self.assertEqual(bulk("delete", made).get_json()["done"], [made[0], made[1], made[3]])
+        self.assertEqual([j["id"] for j in darkroom.all_jobs()], [made[2]])
+        self.assertIsNone(darkroom.claim(made[3]))
+        trash = client.get("/darkroom/api/trash").get_json()
+        self.assertEqual({j["id"] for j in trash["items"]}, {made[0], made[1], made[3]})
+        self.assertGreater(trash["bytes"], 0)
+        self.assertEqual(client.get("/darkroom/api/archive").get_json()["trash"], 3)
+        self.assertEqual(client.get(f"/darkroom/api/trash/{made[0]}/thumb").status_code, 200)
+        self.assertEqual(client.get(f"/darkroom/api/trash/{made[2]}/thumb").status_code, 404)
+        self.assertEqual(client.get(f"/darkroom/api/jobs/{made[0]}/result").status_code, 404)
+        # back as it was
+        self.assertEqual(bulk("restore", [made[0], made[2]]).get_json()["done"], [made[0]])
+        back = darkroom.read_job(made[0])
+        self.assertEqual((back["state"], back["star"], back["deleted"]), ("done", True, None))
+        self.assertEqual(client.get(f"/darkroom/api/jobs/{made[0]}/result").status_code, 200)
+        # for good: by hand, only from the trash; and by itself after its days
+        self.assertEqual(bulk("purge", [made[0], made[3]]).get_json()["done"], [made[3]])
+        darkroom.empty_trash(time.time() + (darkroom.TRASH_DAYS - 1) * 86400)
+        self.assertTrue((darkroom.trash_dir() / made[1]).is_dir())
+        darkroom.empty_trash(time.time() + (darkroom.TRASH_DAYS + 1) * 86400)
+        self.assertFalse((darkroom.trash_dir() / made[1]).exists())
+        self.assertIsNotNone(darkroom.read_job(made[0]))
+        # another login sees none of it, and can do nothing to it
+        darkroom.update_job(made[0], user="a")
+        client.delete(f"/darkroom/api/jobs/{made[0]}", headers={"X-Remote-User": "a"})
+        B = {"X-Remote-User": "b"}
+        self.assertEqual(client.get("/darkroom/api/trash", headers=B).get_json()["items"], [])
+        for do in ("restore", "purge"):
+            r = client.post("/darkroom/api/bulk", json={"do": do, "ids": [made[0]]}, headers=B)
+            self.assertEqual(r.get_json()["done"], [])
+
     def test_the_archive_is_searched_and_filtered_on_the_server(self):
         made = {}
         for i, (action, label, text, video, created) in enumerate([

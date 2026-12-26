@@ -2821,8 +2821,8 @@ the newest 25; *☆ Favourites* (*Favoriten*) over the history shows only them.
 
 **History and archive.** On a card a red **U** marks a job run *Uncensored*,
 a grey *2/4* its variant, *Schritt 1/3* (*Step*) its step of a recipe.
-Nothing is deleted but by hand (🗑 in the viewer, or
-*Keep* among variants). The history on the page shows the newest 25 jobs, the
+Nothing is deleted but by hand (🗑 in the viewer, *Select* in the archive, or
+*Keep* among variants), and then it goes to the trash first. The history on the page shows the newest 25 jobs, the
 starred ones and those still waiting or running; *Archive · n* (*Archiv*)
 below it opens all of them as a grid by month, searched on the server — words
 in the wish, the action's or the model's name — and filtered by time (today,
@@ -2831,6 +2831,15 @@ the other filters), pictures or videos, favourites and failures, 60 at a time.
 It says what the whole archive takes on disk. The server reads a job.json
 again only when it changed and counts a job's size once, so a long archive
 stays quick.
+
+**Select, trash, music.** *Select* (*Auswählen*) in the archive, or a tile held
+for a while, chooses several: *All* takes everything the filters found, *Save*
+hands up to ten to the phone's share sheet and else makes one ZIP, then there
+are *Favourite* and *Delete*. What is deleted, there or in the viewer, lies in
+the trash (*Papierkorb*, `trash/` beside `jobs/`) for 30 days, with an *Undo*
+right after; from there it is restored as it was or deleted for good. Its room
+on the disk is free only then. A piece of music shows its waveform on a colour
+of its style, with name and length (∞: a loop), and plays from its tile.
 
 **Again.** *Again* (*Nochmal*) in the viewer — also for a failed job — fills
 the form as the job ran: its picture (the one it started from, not the

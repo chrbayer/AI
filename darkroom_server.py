@@ -39,10 +39,12 @@ import random
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
 import wave
+import zipfile
 from pathlib import Path
 
 import requests
@@ -466,6 +468,8 @@ SIDES = {
 }
 RECENT = 25                                    # the history's newest jobs; the archive has them all
 ARCHIVE_PAGE = 60
+TRASH_DAYS = 30                                # deleted jobs can be brought back that long
+BULK_MAX = 1000
 OWN_MAX = 200                                  # the user's own templates
 OWN_TOPIC = "Eigene"
 VARIANTS_MAX = 3                               # Varianten of an edit at once
@@ -567,7 +571,7 @@ EN = {
     "Die Hilfe ist nicht installiert (docs/help)": "The help is not installed (docs/help)",
     # what a job keeps
     "Erzeugt": "Created", "Fehlersuche": "Find flaws", "Repariert": "Repaired", "Form behalten": "Keep shape",
-    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "Wird abgebrochen …": "Cancelling …",
+    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "nichts zum Sichern dabei": "nothing there to save", "Wird abgebrochen …": "Cancelling …",
     "Wartet, bis ComfyUI läuft.": "Waits until ComfyUI runs.",
     "ComfyUI läuft nicht (mehr)": "ComfyUI is not running (any more)",
     "Vision-Modell startet (ComfyUI gibt dafür seinen Speicher frei) …":
@@ -1564,7 +1568,14 @@ def worker():
 def janitor():
     """ComfyUI keeps its models in memory after a job; when nothing has run for
     a while, it lets them go, so an LLM started beside it finds the room."""
+    looked = 0
     while True:
+        if time.time() - looked > 3600:
+            looked = time.time()
+            try:
+                empty_trash()
+            except OSError as e:
+                app.logger.warning("trash: %s", e)
         time.sleep(30)
         if (ARGS.free_after and not _last_done["freed"] and _queue.empty()
                 and time.time() - _last_done["at"] > ARGS.free_after):
@@ -2733,7 +2744,7 @@ def archive():
     if wanted:
         hits = [j for j in hits if j["action"] in wanted]
     return jsonify({"total": len(hits), "all": len(jobs), "bytes": sum(job_bytes(j) for j in jobs),
-                    "actions": sorted(actions.values(), key=lambda x: -x["n"]),
+                    "actions": sorted(actions.values(), key=lambda x: -x["n"]), "trash": len(trashed()),
                     "items": [public(j) for j in hits[offset:offset + limit]]})
 
 
@@ -2759,6 +2770,182 @@ def get_job(jid):
     return jsonify(public(job)) if job else error("no such job", 404)
 
 
+def small(d, which, src):
+    """The thumbnail, made when first asked for."""
+    cache = d / f"{which}.thumb.jpg"
+    if not cache.is_file():
+        im = Image.open(src)
+        im = (im.convert("RGBA") if im.mode in ("RGBA", "LA", "P") else im.convert("RGB"))
+        im.thumbnail((360, 360))
+        if im.mode == "RGBA":                       # transparent: on light grey
+            bg = Image.new("RGB", im.size, (225, 225, 225))
+            bg.paste(im, mask=im.split()[3])
+            im = bg
+        im.save(cache, "JPEG", quality=82)
+    return cache
+
+
+def photo_jpeg(d):
+    """A photo as JPEG: a quarter of the PNG, and what the phone's gallery expects."""
+    cache = d / "result.jpg"
+    if not cache.is_file():
+        Image.open(d / "result.png").convert("RGB").save(cache, "JPEG", quality=92)
+    return cache
+
+
+def waveform(d):
+    """A piece of music as a picture, white on nothing: what tells one from the other."""
+    cache = d / "result.wave.png"
+    src = next((p for p in (d / "result.mp3", d / "result.flac") if p.is_file()), None)
+    if cache.is_file() or src is None:
+        return cache if cache.is_file() else None
+    tmp = d / f"making-{uuid.uuid4().hex[:6]}.png"
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-filter_complex",
+                            "aformat=channel_layouts=mono,showwavespic=s=360x200:colors=white:scale=sqrt",
+                            "-frames:v", "1", str(tmp)], capture_output=True, timeout=60)
+        if r.returncode != 0:
+            return None
+        tmp.replace(cache)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        tmp.unlink(missing_ok=True)
+    return cache
+
+
+def saved_file(job, d):
+    """What Sichern gives for a finished job; None: nothing."""
+    if job["state"] != "done" or job["action"] == "check":
+        return None
+    if job.get("music"):
+        return music_file(d, "ogg" if (job.get("loop") or {}).get("seconds") else "mp3")
+    if job.get("video"):
+        return d / "result.mp4"
+    return d / "result.png" if job.get("png") else photo_jpeg(d)
+
+
+@app.get("/darkroom/api/zip")
+def zip_jobs():
+    """Several results in one file, as they would be saved one by one."""
+    ids = [i for i in (request.args.get("ids") or "").split(",") if i][:BULK_MAX]
+    out = tempfile.TemporaryFile(dir=ARGS.data)         # not in memory: clips add up
+    n = 0
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+        for jid in dict.fromkeys(ids):
+            try:
+                d, job = job_path(jid), read_job(jid)
+                src = saved_file(job, d) if job and visible(job) else None
+            except (Refused, OSError):
+                src = None
+            if src is not None and src.is_file():
+                z.write(src, f"{job['label'].lower()}-{jid}{src.suffix}".replace("/", "-"))
+                n += 1
+    if not n:
+        out.close()
+        return error("nichts zum Sichern dabei", 404)
+    out.seek(0)
+    return send_file(out, mimetype="application/zip", as_attachment=True,
+                     download_name=time.strftime("darkroom-%Y%m%d-%H%M%S.zip"))
+
+
+# ── the trash ────────────────────────────────────────────────
+# A deleted job's directory moves there, whole, and goes for good after
+# TRASH_DAYS; brought back it is as it was.
+
+def trash_dir():
+    return Path(ARGS.data) / "trash"
+
+
+def trash_job(jid):
+    """False: it runs, or is not there."""
+    job = read_job(jid)
+    if job is None or job["state"] == "running":
+        return False
+    fields = {"deleted": time.time()}
+    if job["state"] == "queued":
+        fields.update(state="failed", error="Abgebrochen", cancelled=True)
+    update_job(jid, **fields)
+    trash_dir().mkdir(parents=True, exist_ok=True)
+    job_path(jid).rename(trash_dir() / jid)
+    return True
+
+
+def trashed():
+    out = []
+    for f in trash_dir().glob("*/job.json"):
+        try:
+            out.append(json.loads(f.read_text()))
+        except (OSError, ValueError):
+            continue
+    return sorted((j for j in out if visible(j)), key=lambda j: j.get("deleted") or 0, reverse=True)
+
+
+def empty_trash(now=None):
+    """What has lain there long enough goes for good."""
+    for j in trashed():
+        if (now or time.time()) - (j.get("deleted") or 0) > TRASH_DAYS * 86400:
+            shutil.rmtree(trash_dir() / j["id"], ignore_errors=True)
+
+
+@app.get("/darkroom/api/trash")
+def list_trash():
+    jobs = trashed()
+    size = sum(f.stat().st_size for j in jobs for f in (trash_dir() / j["id"]).iterdir() if f.is_file())
+    return jsonify({"items": [public(j) for j in jobs], "bytes": size, "days": TRASH_DAYS})
+
+
+@app.get("/darkroom/api/trash/<tid>/thumb")
+def trash_thumb(tid):
+    job = next((j for j in trashed() if j["id"] == tid), None)
+    if job is None:
+        return error("no such job", 404)
+    d = trash_dir() / job["id"]
+    if job.get("music"):
+        src = waveform(d)
+        return send_file(src, mimetype="image/png", max_age=86400) if src else error("not there", 404)
+    for which, src in (("result.poster", d / "result.poster.jpg"), ("result", d / "result.png"), ("input", input_file(d))):
+        if src is not None and src.is_file():
+            return send_file(small(d, which, src), mimetype="image/jpeg", max_age=86400)
+    return error("not there", 404)
+
+
+@app.post("/darkroom/api/bulk")
+def bulk():
+    """One thing done to several jobs: delete (into the trash), star, unstar;
+    restore and purge for those in the trash. Answers which it was done to."""
+    body = request.get_json(silent=True) or {}
+    do, ids = body.get("do"), body.get("ids")
+    if do not in ("delete", "star", "unstar", "restore", "purge") or not isinstance(ids, list) or len(ids) > BULK_MAX:
+        return error("ungültige Angabe")
+    done = []
+    gone = {j["id"] for j in trashed()} if do in ("restore", "purge") else set()
+    for jid in dict.fromkeys(str(i) for i in ids):
+        if do in ("restore", "purge"):
+            if jid not in gone:
+                continue
+            if do == "purge":
+                shutil.rmtree(trash_dir() / jid, ignore_errors=True)
+            else:
+                (trash_dir() / jid).rename(job_path(jid))
+                update_job(jid, deleted=None)
+            done.append(jid)
+            continue
+        try:
+            job = read_job(jid)
+        except Refused:
+            continue
+        if job is None or not visible(job):
+            continue
+        if do == "delete":
+            if not trash_job(jid):
+                continue
+        else:
+            update_job(jid, star=do == "star")
+        done.append(jid)
+    return jsonify({"done": done})
+
+
 @app.get("/darkroom/api/jobs/<jid>/<which>")
 def job_image(jid, which):
     try:
@@ -2777,6 +2964,9 @@ def job_image(jid, which):
         return send_file(src, mimetype=mime, max_age=86400)
     name = f"{job['label'].lower()}-{jid}"
     if job.get("music"):
+        if request.args.get("thumb") and which == "result":
+            src = waveform(d)
+            return send_file(src, mimetype="image/png", max_age=86400) if src else error("not there", 404)
         fmt = request.args.get("format") or "mp3"
         src = music_file(d, fmt) if which == "result" and fmt in MUSIC_FORMATS and not request.args.get("thumb") else None
         if src is None:
@@ -2796,25 +2986,11 @@ def job_image(jid, which):
     if src is None or not src.is_file():
         return error("not there", 404)
     if request.args.get("thumb"):
-        cache = d / f"{which}.thumb.jpg"
-        if not cache.is_file():
-            im = Image.open(src)
-            im = (im.convert("RGBA") if im.mode in ("RGBA", "LA", "P") else im.convert("RGB"))
-            im.thumbnail((360, 360))
-            if im.mode == "RGBA":                       # transparent: on light grey
-                bg = Image.new("RGB", im.size, (225, 225, 225))
-                bg.paste(im, mask=im.split()[3])
-                im = bg
-            im.save(cache, "JPEG", quality=82)
-        return send_file(cache, mimetype="image/jpeg", max_age=86400)
+        return send_file(small(d, which, src), mimetype="image/jpeg", max_age=86400)
     if which == "result.poster":
         return send_file(src, mimetype="image/jpeg", max_age=86400)
     if which == "result" and not job.get("png"):
-        # A photo as JPEG: a quarter of the PNG, and what the phone's gallery expects.
-        cache = d / "result.jpg"
-        if not cache.is_file():
-            Image.open(src).convert("RGB").save(cache, "JPEG", quality=92)
-        return send_file(cache, mimetype="image/jpeg", max_age=86400,
+        return send_file(photo_jpeg(d), mimetype="image/jpeg", max_age=86400,
                          as_attachment=bool(request.args.get("download")), download_name=name + ".jpg")
     return send_file(src, max_age=86400, as_attachment=bool(request.args.get("download")),
                      download_name=name + src.suffix)
@@ -3045,23 +3221,19 @@ def service_worker():
 @app.delete("/darkroom/api/jobs/<jid>")
 def delete_job(jid):
     try:
-        d = job_path(jid)
+        job = read_job(jid)
     except Refused:
         return error("no such job", 404)
-    job = read_job(jid)
     if job is None:
         return error("no such job", 404)
-    if job["state"] == "running":
+    if not trash_job(jid):
         return error("läuft gerade", 409)
-    if job["state"] == "queued":
-        update_job(jid, state="failed", error="abgebrochen")
-    shutil.rmtree(d, ignore_errors=True)
     return jsonify({"deleted": jid})
 
 
 @app.post("/darkroom/api/jobs/<jid>/keep")
 def keep_variant(jid):
-    """Keep this variant, delete the other ones of its group that have ended."""
+    """Keep this variant; the other ones of its group, all ended, go to the trash."""
     try:
         job_path(jid)
     except Refused:
@@ -3075,7 +3247,7 @@ def keep_variant(jid):
     if any(j["state"] in ("queued", "running") for j in others):
         return error("Die anderen Varianten laufen noch", 409)
     for j in others:
-        shutil.rmtree(job_path(j["id"]), ignore_errors=True)
+        trash_job(j["id"])
     update_job(jid, group=None, variant=None, variants=None)
     return jsonify({"deleted": [j["id"] for j in others]})
 

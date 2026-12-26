@@ -272,8 +272,10 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .crop.leveling { overflow: hidden; }
 .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%);
          background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px;
-         z-index: 30; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100vw - 32px); }
+         z-index: 30; opacity: 0; transition: opacity .2s; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
 .toast.on { opacity: 1; }
+.toast.act.on { pointer-events: auto; }
+.toast button { background: none; border: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; padding: 4px 0 4px 14px; }
 /* the archive: every job, searched and filtered, under the viewer */
 .arch { position: fixed; inset: 0; z-index: 15; background: var(--bg); display: none; flex-direction: column; }
 .arch.on { display: flex; }
@@ -296,6 +298,21 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .arch .cell .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 4px; font-size: 11px; color: #fff; text-align: left;
                    background: linear-gradient(transparent, rgba(0,0,0,.65)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .arch .cell .mark { position: absolute; top: 4px; right: 5px; font-size: 13px; color: #fff; text-shadow: 0 0 3px #000; }
+.arch .cw { position: relative; min-width: 0; }
+.arch .cw .cell { width: 100%; display: block; }
+.arch .cw .play { position: absolute; left: 6px; top: 6px; width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(0,0,0,.55); color: #fff; font-size: 14px; }
+.wave { background: hsl(var(--hue, 210) 42% 40%); display: flex; align-items: center; justify-content: center; }
+.arch .cell .wave { width: 100%; height: 100%; }
+.arch .cell .wave img, .job .wave img { width: 100%; height: 55%; object-fit: fill; background: none; border-radius: 0; opacity: .9; aspect-ratio: auto; }
+.job .ph.wave { overflow: hidden; }
+.arch .cell.sel { outline: 3px solid var(--accent); outline-offset: -3px; }
+.arch .cell.sel::after { content: "✓"; position: absolute; right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font: 700 15px/26px system-ui; }
+.arch .cell.sel .mark { display: none; }
+.arch.trash .filters { display: none; }
+.arch .filters { display: flex; flex-direction: column; gap: 10px; }
+.arch .foot { border-top: 1px solid var(--line); padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); text-align: center; }
+.arch .foot > div { display: flex; gap: 6px; max-width: 720px; margin: 6px auto 0; }
+.arch .foot .btn { flex: 1 1 0; min-width: 0; padding: 10px 4px; font-size: 14px; }
 .arch .cell.failed { outline: 2px solid var(--bad); outline-offset: -2px; }
 #archiveOpen { width: 100%; margin-top: 10px; }
 .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 25; display: none; }
@@ -620,7 +637,9 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 
 <div class="arch" id="archive" aria-label="Archiv" role="dialog" aria-modal="true">
   <div class="head">
-    <div class="labelrow"><h3 style="margin:0" id="archTitle">Archiv</h3><button class="link" id="archiveClose" type="button">Schließen</button></div>
+    <div class="labelrow"><h3 style="margin:0" id="archTitle">Archiv</h3><span class="links"><button class="link" id="archSelect" type="button">Auswählen</button>
+      <button class="link" id="archiveClose" type="button">Schließen</button></span></div>
+    <div class="filters">
     <input type="search" id="archQ" placeholder="Suchen: z. B. Fee, Geburtstag, Animieren" autocomplete="off" enterkeyhint="search">
     <div class="chips" id="archTime">
       <button type="button" data-v="all" aria-pressed="true">Alle</button>
@@ -643,9 +662,14 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
       <button type="button" data-f="failed" aria-pressed="false">Fehler</button>
     </div>
     <div class="chips" id="archActions"></div>
-    <div class="sum" id="archSum"></div>
+    </div>
+    <div class="labelrow"><div class="sum" id="archSum"></div><button class="link" id="trashOpen" type="button">Papierkorb</button></div>
   </div>
   <div class="body" id="archBody"></div>
+  <div class="foot hidden" id="archFoot"><span id="selCount" role="status"></span>
+    <div><button class="btn" type="button" id="selAll">Alle</button><button class="btn" type="button" id="selSave">Sichern</button>
+      <button class="btn" type="button" id="selStar">☆ Favorit</button><button class="btn danger" type="button" id="selDelete">Löschen</button>
+      <button class="btn primary" type="button" id="selRestore">Wiederherstellen</button><button class="btn danger" type="button" id="selPurge">Endgültig löschen</button></div></div>
 </div>
 
 <div class="layer" id="viewer" aria-label="Ergebnis" role="dialog" aria-modal="true">
@@ -832,7 +856,13 @@ const EN = {
   "z. B. Hallo Oma, alles Gute zum Geburtstag! Wir haben dich ganz doll lieb.": "e.g. Hi Grandma, happy birthday! We love you so much.", "Länge": "Length",
   "Varianten – jede mit anderem Zufall, die beste behalten": "Variants – each with another seed, keep the best",
   "Wo soll mehr Bild hin?": "Where should more picture go?", "Links und rechts": "Left and right", "Oben und unten": "Top and bottom",
-  "Nur oben": "Top only", "Rundum": "All round", "Andere Aktion": "Other action", "Alle zeigen": "Show all", "Einzeln zeigen": "Show one", "Variante {n}": "Variant {n}", "Antippen öffnet das Ergebnis groß.": "Tap one to open it large.",
+  "Nur oben": "Top only", "Rundum": "All round", "Auswählen": "Select", "Papierkorb": "Trash", "Papierkorb · {n}": "Trash · {n}", "Im Papierkorb": "In the trash", "{n} im Papierkorb": "{n} in the trash", "☆ Favorit": "☆ Favourite", "★ Kein Favorit": "★ No favourite",
+  "Wiederherstellen": "Restore", "Endgültig löschen": "Delete for good", "Papierkorb leeren": "Empty the trash", "Wirklich?": "Really?", "Zurück": "Back", "Keine": "None",
+  "{n} gewählt": "{n} selected", "Antippen zum Wählen": "Tap to select", "Antippen zum Wählen, oder alles leeren": "Tap to select, or empty it all", "Der Papierkorb ist leer.": "The trash is empty.",
+  "{n} · {size} · nach {days} Tagen endgültig gelöscht": "{n} · {size} · deleted for good after {days} days", "{n} als Favorit": "{n} made favourites", "{n} kein Favorit mehr": "{n} no longer favourites",
+  "{n} wiederhergestellt": "{n} restored", "{n} endgültig gelöscht": "{n} deleted for good", "{n} laufen gerade und bleiben.": "{n} are running and stay.", "Davon lässt sich nichts sichern.": "There is nothing to save among them.",
+  "Abspielen": "Play", "Anhalten": "Pause",
+  "Andere Aktion": "Other action", "Alle zeigen": "Show all", "Einzeln zeigen": "Show one", "Variante {n}": "Variant {n}", "Antippen öffnet das Ergebnis groß.": "Tap one to open it large.",
   "Aus dem Archiv": "From the archive", "Bild auswählen": "Choose a picture",
   "Stelle": "Spot", "Stelle (optional) – dann ändert sich nur dort etwas": "Spot (optional) – then nothing changes elsewhere", "Ohne Markierung": "Without marking",
   "Malen": "Paint", "Radieren": "Erase", "Zwei Finger: zoomen und verschieben": "Two fingers: zoom and move", "Mausrad: zoomen, rechte Maustaste: verschieben": "Wheel: zoom, right button: move", "Mit dem Finger markieren": "Mark it with a finger", "Mit der Maus markieren": "Mark it with the mouse",
@@ -864,8 +894,8 @@ const EN = {
   "Links drehen": "Turn left", "Gerade richten": "Straighten", "Auf 0° zurück": "Back to 0°", "Rechts drehen": "Turn right", "Favoriten": "Favourites", "Favorit": "Favourite",
   "Noch keine Favoriten – im Ergebnis ☆ antippen.": "No favourites yet – tap ☆ on a result.",
   "Favorit – wird nie automatisch gelöscht": "Favourite – never deleted by itself", "Kein Favorit mehr": "No longer a favourite", "Behalten": "Keep", "Vorige Variante": "Previous variant", "Nächste Variante": "Next variant",
-  "Nochmal tippen: diese behalten, die anderen Varianten löschen": "Tap again: keep this one, delete the other variants",
-  "Behalten – die anderen sind gelöscht": "Kept – the others are deleted",
+  "Nochmal tippen: diese behalten, die anderen in den Papierkorb": "Tap again: keep this one, the others go to the trash",
+  "Behalten – die anderen liegen im Papierkorb": "Kept – the others are in the trash",
   "Pinsel": "Brush", "Beispiel und Tipps": "Example and tips", "Hilfe": "Help", "Rückgängig": "Undo", "Alles weg": "Clear all", "Fertig": "Done",
   "Stoppen und Speicher freigeben": "Stop and free the memory", "Trotzdem starten": "Start anyway",
   "Suchen: z. B. Sonne, Schnee, Kabel, Lächeln": "Search: e.g. sun, snow, cables, smile", "Für diese Aktion": "For this action",
@@ -933,7 +963,6 @@ const EN = {
   "Was soll dort hin?": "What should go there?", "Schnell · 30 s je Stelle": "Fast · 30 s a spot", "Gründlich · 80 s": "Thorough · 80 s",
   "{n} reparieren": "Repair {n}", "nachher": "after", "vorher": "before",
   "Ergebnis ist jetzt das Ausgangsbild – nächste Aktion wählen.": "The result is now the source picture – choose the next action.",
-  "Nochmal tippen zum Löschen": "Tap again to delete",
   "Auf dem iPhone: Teilen → „Zum Home-Bildschirm“, dann die Seite von dort öffnen.": "On the iPhone: Share → “Add to Home Screen”, then open the page from there.",
   "Dieser Browser kann keine Benachrichtigungen.": "This browser cannot show notifications.",
   "Im Browser blockiert – in den Website-Einstellungen erlauben.": "Blocked in the browser – allow it in the site settings.",
@@ -963,9 +992,13 @@ function translatePage() {
 }
 const STATE_TEXT = { up: "Bereit", down: "Aus", starting: "Startet …", stopping: "Stoppt …" };
 
-function toast(text, ms = 2600) {
-  const t = $("toast"); t.textContent = text; t.classList.add("on");
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), ms);
+function toast(text, ms = 2600, action = null) {         // action: [label, what it does]
+  const t = $("toast"); t.textContent = text; t.classList.add("on"); t.classList.toggle("act", !!action);
+  if (action) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = action[0];
+    b.onclick = () => { t.classList.remove("on", "act"); action[1](); }; t.appendChild(b);
+  }
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on", "act"), ms);
 }
 function show(id, on) { $(id).classList.toggle("hidden", !on); }
 function press(box, attr, value) { for (const b of $(box).children) b.setAttribute("aria-pressed", String(b.dataset[attr] === String(value))); }
@@ -2351,7 +2384,7 @@ function renderJobs() {
     let thumb;
     if (j.after && j.state === "queued") {                     // a recipe's step: its picture comes later
       thumb = document.createElement("div"); thumb.className = "ph"; thumb.textContent = "⋯";
-    } else if (j.music) { thumb = document.createElement("div"); thumb.className = "ph"; thumb.textContent = "♪";
+    } else if (j.music) { thumb = wave(j, `${API}/jobs/${j.id}/result?thumb=1`);
     } else if (j.state === "done" || j.action !== "generate") {
       thumb = document.createElement("img"); thumb.loading = "lazy"; thumb.alt = "";
       thumb.src = `${API}/jobs/${j.id}/${j.state === "done" ? "result" : "input"}?thumb=1`;
@@ -2850,7 +2883,7 @@ function showAll(sib) {
 
 async function keepVariant(id) {
   if (confirmDelete.keep !== id) {
-    confirmDelete.keep = id; toast(t("Nochmal tippen: diese behalten, die anderen Varianten löschen"));
+    confirmDelete.keep = id; toast(t("Nochmal tippen: diese behalten, die anderen in den Papierkorb"));
     setTimeout(() => { confirmDelete.keep = null; }, 3000); return;
   }
   confirmDelete.keep = null;
@@ -2861,7 +2894,7 @@ async function keepVariant(id) {
     A.items = A.items.filter((j) => !r.deleted.includes(j.id))
       .map((j) => (j.id === id ? Object.assign(j, { group: null, variant: null, variants: null }) : j));
     renderJobs(); openViewer(id); refreshJobs();
-    if (archiveOn()) loadArchive(false); toast(t("Behalten – die anderen sind gelöscht"));
+    if (archiveOn()) loadArchive(false); toast(t("Behalten – die anderen liegen im Papierkorb"));
   } catch (e) { toast(e.message, 4000); }
 }
 async function cancelJob(id) {
@@ -2870,21 +2903,28 @@ async function cancelJob(id) {
   refreshJobs();
 }
 
+async function bulk(what, ids) {
+  return (await api("/bulk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do: what, ids }) })).done;
+}
+function toastTrashed(ids) {
+  toast(ids.length > 1 ? t("{n} im Papierkorb", { n: ids.length }) : t("Im Papierkorb"), 6000, [t("Rückgängig"), async () => {
+    try { await bulk("restore", ids); } catch (e) { toast(e.message); return; }
+    refreshJobs(); if (archiveOn()) loadArchive(false);
+  }]);
+}
 async function removeJob() {
   const id = S.viewing.id;
-  if (confirmDelete.armed !== id) {
-    confirmDelete.armed = id; toast(t("Nochmal tippen zum Löschen")); setTimeout(() => { confirmDelete.armed = null; }, 3000); return;
-  }
-  confirmDelete.armed = null;
   try { await api("/jobs/" + id, { method: "DELETE" }); } catch (e) { toast(e.message); return; }
   S.jobs = S.jobs.filter((j) => j.id !== id); renderJobs(); closeViewer(); refreshJobs();
-  if (archiveOn()) { A.items = A.items.filter((j) => j.id !== id); loadArchive(false); }
+  toastTrashed([id]);
+  A.items = A.items.filter((j) => j.id !== id);         // also what was loaded before: variants are looked up there
+  if (archiveOn()) loadArchive(false);
 }
 
 // ── archive ──────────────────────────────────────────────
 // Every job, nothing deleted but by hand: searched and filtered on the server,
 // a page at a time, grouped by month. A tap opens the viewer over it.
-const A = { items: [], total: 0, all: 0, bytes: 0, facets: [], time: "all", kind: "", star: false, failed: false, actions: [], seq: 0 };
+const A = { items: [], total: 0, all: 0, bytes: 0, facets: [], time: "all", kind: "", star: false, failed: false, actions: [], seq: 0, sel: null, trash: false, inTrash: 0, audio: null };
 const archiveOn = () => $("archive").classList.contains("on");
 function archiveSpan() {
   const day = new Date(); day.setHours(0, 0, 0, 0);
@@ -2899,6 +2939,15 @@ function archiveSpan() {
   return ["", ""];
 }
 async function loadArchive(more) {
+  if (A.trash) {
+    const seq = ++A.seq;
+    let r;
+    try { r = await api("/trash"); } catch (e) { toast(e.message); return; }
+    if (seq !== A.seq || !A.trash) return;
+    Object.assign(A, { items: r.items, total: r.items.length, bytes: r.bytes, days: r.days, facets: [], inTrash: r.items.length });
+    A.sel = new Set(r.items.map((j) => j.id).filter((id) => A.sel && A.sel.has(id)));
+    renderArchive(); return;
+  }
   const q = new URLSearchParams({ offset: more ? A.items.length : 0, limit: 60 });
   const text = $("archQ").value.trim();
   const [since, until] = archiveSpan();
@@ -2909,14 +2958,96 @@ async function loadArchive(more) {
   try { r = await api("/archive?" + q); } catch (e) { toast(e.message); return; }
   if (seq !== A.seq) return;                                       // a newer filter came in between
   A.items = more ? A.items.concat(r.items) : r.items;
-  Object.assign(A, { total: r.total, all: r.all, bytes: r.bytes, facets: r.actions });
+  Object.assign(A, { total: r.total, all: r.all, bytes: r.bytes, facets: r.actions, inTrash: r.trash || 0 });
   renderArchive();
 }
 function fmtBytes(n) {
   const [v, u] = n >= 1e9 ? [n / 1e9, "GB"] : [n / 1e6, "MB"];
   return v.toLocaleString(LANG === "en" ? "en-GB" : "de-DE", { maximumFractionDigits: v < 10 ? 1 : 0 }) + " " + u;
 }
+// A piece of music as a tile: its waveform on a colour of its style.
+function wave(j, src) {
+  const d = document.createElement("div"); d.className = "ph wave";
+  const key = j.music.style || j.music.category || j.text || "";
+  d.style.setProperty("--hue", [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7));
+  if (j.state !== "done") { d.textContent = "♪"; return d; }
+  const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.src = src; im.onerror = () => { d.textContent = "♪"; }; d.appendChild(im);
+  return d;
+}
+function stopPreview() {
+  if (!A.audio) return;
+  A.audio.pause(); A.audio.button.textContent = "▶"; A.audio.button.setAttribute("aria-label", t("Abspielen")); A.audio = null;
+}
+function preview(j, button) {
+  const same = A.audio && A.audio.id === j.id;
+  stopPreview();
+  if (same) return;
+  const a = new Audio(`${API}/jobs/${j.id}/result`); a.id = j.id; a.button = button; a.onended = stopPreview;
+  A.audio = a; button.textContent = "❚❚"; button.setAttribute("aria-label", t("Anhalten"));
+  a.play().catch((e) => { if (A.audio === a) { stopPreview(); toast(e.message); } });
+}
+
+// Choosing several; in the trash one always chooses.
+function startSelecting(id) { A.sel = new Set(id ? [id] : []); renderArchive(); }
+function renderSelection() {
+  show("archFoot", !!A.sel && (!A.trash || A.items.length > 0)); show("archSelect", !A.sel && !A.pick && A.items.length > 0);
+  $("archive").classList.toggle("trash", A.trash);
+  $("archiveClose").textContent = t(A.trash ? "Zurück" : A.sel ? "Abbrechen" : "Schließen");
+  $("archTitle").textContent = t(A.trash ? "Papierkorb" : A.pick ? "Bild auswählen" : "Archiv");
+  show("trashOpen", !A.trash && !A.pick && !A.sel && A.inTrash > 0); $("trashOpen").textContent = t("Papierkorb · {n}", { n: A.inTrash });
+  for (const id of ["selSave", "selStar", "selDelete"]) show(id, !A.trash);
+  for (const id of ["selRestore", "selPurge"]) show(id, A.trash);
+  if (!A.sel) return;
+  const n = A.sel.size, chosen = A.items.filter((j) => A.sel.has(j.id));
+  $("selCount").textContent = n ? t("{n} gewählt", { n }) : t(A.trash ? "Antippen zum Wählen, oder alles leeren" : "Antippen zum Wählen");
+  $("selAll").textContent = t(n && n === A.items.length ? "Keine" : "Alle");
+  for (const id of ["selSave", "selStar", "selDelete", "selRestore"]) $(id).disabled = !n;
+  $("selStar").textContent = t(n && chosen.every((j) => j.star) ? "★ Kein Favorit" : "☆ Favorit");
+  $("selPurge").textContent = t(A.sure ? "Wirklich?" : n ? "Endgültig löschen" : "Papierkorb leeren");
+  for (const c of $("archBody").querySelectorAll(".cell")) {
+    const on = A.sel.has(c.dataset.id); c.classList.toggle("sel", on); c.setAttribute("aria-pressed", String(on));
+  }
+}
+async function selectAll() {
+  if (A.sel.size && A.sel.size === A.items.length) { A.sel.clear(); renderSelection(); return; }
+  while (!A.trash && A.items.length < A.total) { const n = A.items.length; await loadArchive(true); if (A.items.length === n) break; }
+  A.sel = new Set(A.items.map((j) => j.id)); renderSelection();
+}
+async function onChosen(what) {
+  const ids = what === "purge" && !A.sel.size ? A.items.map((j) => j.id) : [...A.sel];
+  if (what === "purge" && !A.sure) { A.sure = true; renderSelection(); setTimeout(() => { A.sure = false; if (A.trash) renderSelection(); }, 3500); return; }
+  A.sure = false;
+  let done;
+  try { done = await bulk(what, ids); } catch (e) { toast(e.message, 4000); return; }
+  if (A.trash) A.sel = new Set(); else A.sel = null;
+  await loadArchive(false); refreshJobs();
+  if (done.length < ids.length) await new Promise((ok) => { toast(t("{n} laufen gerade und bleiben.", { n: ids.length - done.length })); setTimeout(ok, 2000); });
+  if (!done.length) return;
+  if (what === "delete") toastTrashed(done);
+  else toast(t({ star: "{n} als Favorit", unstar: "{n} kein Favorit mehr", restore: "{n} wiederhergestellt", purge: "{n} endgültig gelöscht" }[what], { n: done.length }));
+}
+// The phone's share sheet takes several files (Save to Photos); else one ZIP.
+async function saveChosen() {
+  const jobs = A.items.filter((j) => A.sel.has(j.id) && j.state === "done" && j.action !== "check");
+  if (!jobs.length) { toast(t("Davon lässt sich nichts sichern.")); return; }
+  if (navigator.canShare && !DESK.matches && jobs.length <= 10) {
+    try {
+      $("selSave").disabled = true; toast(t("Wird vorbereitet …"));
+      const files = [];
+      for (const j of jobs) {
+        const b = await (await fetch(`${API}/jobs/${j.id}/result`)).blob();
+        const ext = { "image/png": "png", "video/mp4": "mp4", "audio/mpeg": "mp3" }[b.type] || "jpg";
+        files.push(new File([b], `${j.label.toLowerCase()}-${j.id}.${ext}`, { type: b.type }));
+      }
+      if (navigator.canShare({ files })) { await navigator.share({ files }); return; }
+    } catch (e) { if (e && e.name === "AbortError") return; } finally { $("selSave").disabled = false; }
+  }
+  const a = document.createElement("a"); a.href = `${API}/zip?ids=` + jobs.map((j) => j.id).join(","); a.download = "";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
 function renderArchive() {
+  stopPreview();
   press("archTime", "v", A.time); show("archRange", A.time === "range");
   for (const b of $("archKind").children) b.setAttribute("aria-pressed", String(b.dataset.f ? A[b.dataset.f] : b.dataset.v === A.kind));
   const box = $("archActions"); box.innerHTML = "";
@@ -2930,9 +3061,10 @@ function renderArchive() {
   for (const f of facets) chip(f.label, f.n, A.actions.includes(f.id), () => {
     A.actions = A.actions.includes(f.id) ? A.actions.filter((x) => x !== f.id) : A.actions.concat(f.id); loadArchive(false);
   });
-  $("archSum").textContent = t("{n} von {all} · zusammen {size}", { n: A.total, all: A.all, size: fmtBytes(A.bytes) });
+  $("archSum").textContent = A.trash ? t("{n} · {size} · nach {days} Tagen endgültig gelöscht", { n: A.total, size: fmtBytes(A.bytes), days: A.days })
+    : t("{n} von {all} · zusammen {size}", { n: A.total, all: A.all, size: fmtBytes(A.bytes) });
   const body = $("archBody"); body.innerHTML = "";
-  if (!A.items.length) { const e = document.createElement("p"); e.className = "empty"; e.textContent = t("Nichts gefunden."); body.appendChild(e); return; }
+  if (!A.items.length) { const e = document.createElement("p"); e.className = "empty"; e.textContent = t(A.trash ? "Der Papierkorb ist leer." : "Nichts gefunden."); body.appendChild(e); renderSelection(); return; }
   const locale = LANG === "en" ? "en-GB" : "de-DE";
   let month = null, grid = null;
   for (const j of A.items) {
@@ -2941,25 +3073,35 @@ function renderArchive() {
       month = m; const h = document.createElement("h4"); h.textContent = m;
       grid = document.createElement("div"); grid.className = "grid"; body.append(h, grid);
     }
-    const c = document.createElement("button"); c.type = "button"; c.className = "cell" + (j.state === "failed" ? " failed" : "");
-    if (j.music) { const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = "♪"; c.appendChild(ph); }
+    const c = document.createElement("button"); c.type = "button"; c.className = "cell" + (j.state === "failed" ? " failed" : ""); c.dataset.id = j.id;
+    const own = A.trash ? `${API}/trash/${j.id}/thumb` : "";
+    if (j.music) c.appendChild(wave(j, own || `${API}/jobs/${j.id}/result?thumb=1`));
     else if (j.state === "done" || (j.action !== "generate" && !(j.after && j.state === "queued"))) {
       const img = document.createElement("img"); img.loading = "lazy"; img.alt = "";
-      img.src = `${API}/jobs/${j.id}/${j.state === "done" ? "result" : "input"}?thumb=1`; c.appendChild(img);
+      img.src = own || `${API}/jobs/${j.id}/${j.state === "done" ? "result" : "input"}?thumb=1`; c.appendChild(img);
     } else { const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = j.video ? "▶" : "✦"; c.appendChild(ph); }
     const mark = (j.star ? "★" : "") + (j.video ? " ▶" : "");
     if (mark.trim()) { const k = document.createElement("span"); k.className = "mark"; k.textContent = mark.trim(); c.appendChild(k); }
     const cap = document.createElement("span"); cap.className = "cap";
-    cap.textContent = j.label + " · " + new Date(j.created * 1000).toLocaleDateString(locale, { day: "2-digit", month: "2-digit" });
+    cap.textContent = (j.music ? [wordsOf(j) || j.label, clock(j.loop && j.loop.seconds ? Math.round(j.loop.seconds) : j.seconds) + (j.loop && !j.loop.failed ? " ∞" : "")].join(" · ") : j.label) + " · " + new Date(j.created * 1000).toLocaleDateString(locale, { day: "2-digit", month: "2-digit" });
     c.title = wordsOf(j) || j.label; c.appendChild(cap);
     c.onclick = () => {
-      if (!A.pick) return openViewer(j.id);
+      if (A.sel) { if (!A.sel.delete(j.id)) A.sel.add(j.id); renderSelection(); return; }
+      if (!A.pick) { stopPreview(); return openViewer(j.id); }
       const src = { from: j.id, url: `${API}/jobs/${j.id}/result`, w: j.result_size && j.result_size[0], h: j.result_size && j.result_size[1] };
       if (A.pick === 2) setSource2(src); else setSource(src);
       closeArchive();
     };
-    grid.appendChild(c);
+    // held for a while on a phone: choose from here on
+    c.oncontextmenu = (e) => { if (e.pointerType === "mouse" || A.pick || A.sel) return; e.preventDefault(); startSelecting(j.id); };
+    const cw = document.createElement("div"); cw.className = "cw"; cw.appendChild(c);
+    if (j.music && j.state === "done" && !A.trash) {
+      const p = document.createElement("button"); p.type = "button"; p.className = "play"; p.textContent = "▶"; p.setAttribute("aria-label", t("Abspielen"));
+      p.onclick = () => preview(j, p); cw.appendChild(p);
+    }
+    grid.appendChild(cw);
   }
+  renderSelection();
   if (A.items.length < A.total) {
     const more = document.createElement("button"); more.type = "button"; more.className = "btn"; more.style.cssText = "width:100%;margin-top:14px";
     more.textContent = t("Mehr laden"); more.onclick = () => { more.disabled = true; loadArchive(true); }; body.appendChild(more);
@@ -2969,11 +3111,17 @@ function renderArchive() {
 function openArchive(pick) {
   A.pick = pick || 0;
   if (A.pick) { A.actions = []; A.failed = false; }
-  $("archTitle").textContent = t(A.pick ? "Bild auswählen" : "Archiv");
+  A.sel = null; A.trash = false; renderSelection();
   for (const b of $("archKind").children) b.classList.toggle("hidden", !!A.pick && b.dataset.f !== "star");
   $("archBody").replaceChildren(); $("archive").classList.add("on"); document.body.style.overflow = "hidden"; loadArchive(false);
 }
-function closeArchive() { if (A.pick) A.actions = []; A.pick = 0; $("archive").classList.remove("on"); document.body.style.overflow = ""; }
+// Back goes one step: out of the trash, out of the choosing, out of the archive.
+function closeArchive() {
+  if (A.trash) { A.trash = false; A.sel = null; A.items = []; loadArchive(false); return; }
+  if (A.sel) { A.sel = null; renderArchive(); return; }
+  stopPreview();
+  if (A.pick) A.actions = []; A.pick = 0; $("archive").classList.remove("on"); document.body.style.overflow = "";
+}
 
 // ── notifications ────────────────────────────────────────
 // Web Push: the service worker shows what the server sends when a job ends.
@@ -3192,6 +3340,11 @@ $("starFilter").onclick = () => { S.starsOnly = !S.starsOnly; renderJobs(); };
 $("archiveOpen").onclick = () => openArchive();
 for (const b of document.querySelectorAll("[data-pick]")) b.onclick = () => openArchive(Number(b.dataset.pick));
 $("archiveClose").onclick = closeArchive;
+$("archSelect").onclick = () => startSelecting();
+$("trashOpen").onclick = () => { A.trash = true; A.sel = new Set(); A.items = []; loadArchive(false); };
+$("selAll").onclick = selectAll; $("selSave").onclick = saveChosen;
+$("selStar").onclick = () => onChosen(A.items.filter((j) => A.sel.has(j.id)).every((j) => j.star) ? "unstar" : "star");
+$("selDelete").onclick = () => onChosen("delete"); $("selRestore").onclick = () => onChosen("restore"); $("selPurge").onclick = () => onChosen("purge");
 let archTyping = 0;
 $("archQ").addEventListener("input", () => { clearTimeout(archTyping); archTyping = setTimeout(() => loadArchive(false), 300); });
 for (const b of $("archTime").children) b.onclick = () => { A.time = b.dataset.v; renderArchive(); if (A.time !== "range") loadArchive(false); };
