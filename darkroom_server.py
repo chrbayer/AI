@@ -571,7 +571,7 @@ EN = {
     "Die Hilfe ist nicht installiert (docs/help)": "The help is not installed (docs/help)",
     # what a job keeps
     "Erzeugt": "Created", "Fehlersuche": "Find flaws", "Repariert": "Repaired", "Form behalten": "Keep shape",
-    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "Aneinandergehängt": "Joined", "Eigenes Video": "Own video", "Eigene Musik": "Own music",
+    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "Aneinandergehängt": "Joined", "Flüssiger": "Smoother", "Startbild …": "First picture …", "Das Video ist schon flüssig": "The video is smooth already", "Das Video ist nicht flüssiger geworden": "The video did not become smoother", "Eigenes Video": "Own video", "Eigene Musik": "Own music",
     "keine Datei": "no file", "das ist kein Video, das der Server lesen kann": "that is no video the server can read",
     "das ist weder Video noch Musik, die der Server lesen kann": "that is neither video nor music the server can read",
     "Die Datei lässt sich nicht lesen": "The file cannot be read", "die Datei ist zu groß": "the file is too large",
@@ -632,6 +632,8 @@ EN_PATTERNS = [
     (r"Bitte 2 bis (\d+) Videos wählen", "Please choose 2 to {0} videos"),
     (r"Zusammen höchstens (\d+) Minuten", "At most {0} minutes together"),
     (r"Höchstens (\d+) Minuten", "At most {0} minutes"),
+    (r"Höchstens (\d+) Sekunden", "At most {0} seconds"),
+    (r"(\d+) Bilder/s", "{0} fps"),
     (r"Stelle (\d+) von (\d+) …", "Spot {0} of {1} …"),
     (r"Abschnitt (\d+) von (\d+) …", "Section {0} of {1} …"),
     (r"Abschnitt (\d+): (.*)", "Section {0}: {1}"),
@@ -793,6 +795,8 @@ def public(job):
         j["choice"] = next((k for k, v in UNCENSORED.items() if v == j.get("model")), j.get("model"))
     for k in ("label", "model_label", "phase", "error"):
         j[k] = tr(j.get(k))
+    if j["state"] == "running":
+        j["progress"] = progress(job)
     if j["state"] == "queued":
         jobs = all_jobs()
         waiting = sorted((x for x in jobs if x["state"] == "queued"), key=lambda x: x["created"])
@@ -964,6 +968,37 @@ def api_error(r):
         return r.text[:300] or f"HTTP {r.status_code}"
 
 
+def named(job):
+    """The job's name on its request to the image API: progress() asks for it."""
+    return {"X-Request-Id": job["id"]}
+
+
+_progress = {}                                 # job → (asked at, answer): several pages ask at once
+
+
+def progress(job):
+    """How far a running job is — {"phase", "share", "step", "steps"} — or None: not known.
+    A job in parts (a song's sections, a repair's spots) counts them in."""
+    key = (job["id"], str(job.get("part")), job.get("phase"))
+    at, p = _progress.get(key, (0, None))
+    before = p
+    if time.time() - at > 1:
+        try:
+            r = requests.get(f"{ARGS.api}/v1/progress/{job['id']}", timeout=2)
+            p = r.json() if r.status_code == 200 else None
+        except (requests.RequestException, ValueError):
+            p = None
+        if p is None and before:               # ComfyUI is done, the result on its way
+            p = {"phase": "finishing", "share": 1.0}
+        _progress.clear()                      # one job runs at a time
+        _progress[key] = (time.time(), p)
+    if job.get("part") and (p or job["part"][0] > 1):
+        i, n = job["part"]
+        p = p or {"phase": "steps", "share": 0}        # between two parts: the ones done count
+        p = dict(p, share=round((i - 1 + p["share"]) / n, 3))
+    return p
+
+
 def edit_form(job):
     """The form fields an edit job sends: model, prompt, and pad where it pads."""
     spec = ACTIONS[job["action"]]
@@ -1053,11 +1088,11 @@ def run_job(jid):
             app.logger.info("job %s %s, marked: %.0f s", jid, job["action"], time.time() - job["started"])
             return None
         if job["action"] == "generate":
-            r = requests.post(f"{ARGS.api}/v1/images/generations", timeout=ARGS.timeout,
+            r = requests.post(f"{ARGS.api}/v1/images/generations", timeout=ARGS.timeout, headers=named(job),
                               json={"model": model, "prompt": job["text"], "size": job["size"],
                                     "n": 1, "response_format": "b64_json"})
         else:
-            r = requests.post(f"{ARGS.api}/v1/images/edits", timeout=ARGS.timeout,
+            r = requests.post(f"{ARGS.api}/v1/images/edits", timeout=ARGS.timeout, headers=named(job),
                               data=edit_form(job), files=edit_files(d))
         if r.status_code != 200:
             raise RuntimeError(api_error(r))
@@ -1098,7 +1133,7 @@ def run_marked(job, d):
     big = crop.resize([max(16, round(v * k / 16) * 16) for v in crop.size], Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     big.save(buf, "PNG")
-    r = requests.post(f"{ARGS.api}/v1/images/edits", timeout=ARGS.timeout, data=edit_form(job),
+    r = requests.post(f"{ARGS.api}/v1/images/edits", timeout=ARGS.timeout, headers=named(job), data=edit_form(job),
                       files=[("image[]", ("input.png", buf.getvalue(), "image/png"))])
     if r.status_code != 200:
         raise RuntimeError(api_error(r))
@@ -1114,20 +1149,24 @@ def run_marked(job, d):
 
 def run_clip(job, d):
     """A video job: the clip from the image API, and a still of it for the list."""
+    if job["action"] == "smooth":
+        return run_smooth(job, d)
     if ACTIONS.get(job["action"], {}).get("song"):
         return run_song(job, d)
     jid = job["id"]
     form = {"model": job["model"], "prompt": clip_prompt(job), "seconds": str(min(10, job["seconds"])),
             "quality": "full" if job.get("quality") == "best" else "fast"}
     if job["action"] == "generate" and input_file(d) is None:
-        r = requests.post(f"{ARGS.api}/v1/images/generations", timeout=ARGS.timeout,
+        update_job(jid, phase="Startbild …")
+        r = requests.post(f"{ARGS.api}/v1/images/generations", timeout=ARGS.timeout, headers=named(job),
                           json={"model": job["frame_model"], "prompt": job["text"], "size": job["size"],
                                 "n": 1, "response_format": "b64_json"})
         if r.status_code != 200:
             raise RuntimeError("Startbild: " + api_error(r))
         (d / "input.png").write_bytes(base64.b64decode(r.json()["data"][0]["b64_json"]))
         check_cancel(jid)
-    r = requests.post(f"{ARGS.api}/v1/video/clips", timeout=ARGS.timeout, data=form, files=edit_files(d))
+        update_job(jid, phase=None)
+    r = requests.post(f"{ARGS.api}/v1/video/clips", timeout=ARGS.timeout, headers=named(job), data=form, files=edit_files(d))
     if r.status_code != 200:
         raise RuntimeError(api_error(r))
     (d / "result.mp4").write_bytes(r.content)
@@ -1154,13 +1193,13 @@ def run_song(job, d):
     parts, size = [], [0, 0]
     for i in range(n):
         check_cancel(jid)
-        update_job(jid, phase=f"Abschnitt {i + 1} von {n} …")
+        update_job(jid, phase=f"Abschnitt {i + 1} von {n} …", part=[i + 1, n])
         a, b = i * SECTION, min(length, (i + 1) * SECTION)
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
             w.writeframes(pcm[round(a * rate) * 2:round(b * rate) * 2])
-        r = requests.post(f"{ARGS.api}/v1/video/clips", timeout=ARGS.timeout,
+        r = requests.post(f"{ARGS.api}/v1/video/clips", timeout=ARGS.timeout, headers=named(job),
                           data=dict(form, seconds=str(max(1, math.ceil(b - a - 1e-6))),
                                     **({"end_strength": str(SECTION_END)} if i + 1 < n else {})),
                           files=picture + [("audio", ("part.wav", buf.getvalue(), "audio/wav"))])
@@ -1389,6 +1428,76 @@ def join_job(f):
                      "joined": [c["id"] for c in clips]}, make)
 
 
+# Flüssiger: twice the pictures a second. Longest video, pictures a part has at
+# most, and what a part may take of memory in ComfyUI.
+SMOOTH, SMOOTH_SECONDS, SMOOTH_PART, SMOOTH_BYTES = "film-interpolation", 60, 240, 16e9
+
+
+def smooth_job(f):
+    clip = read_job(f.get("video") or "")
+    if clip is None or not visible(clip) or clip["state"] != "done" or not clip.get("video"):
+        raise Refused("das Video gibt es nicht (mehr)")
+    src = job_path(clip["id"]) / "result.mp4"
+    info = probe(src)
+    if not info["video"]:
+        raise RuntimeError("a clip without a picture")
+    fps = rate_of(info["video"])[1]
+    if fps > 35:
+        raise Refused("Das Video ist schon flüssig")
+    if info["seconds"] > SMOOTH_SECONDS + 1:
+        raise Refused(f"Höchstens {SMOOTH_SECONDS} Sekunden")
+    size = [int(info["video"]["width"]), int(info["video"]["height"])]
+    # measured: 0.5 s a picture at 1280×704
+    usual = 10 + info["seconds"] * fps * size[0] * size[1] / 901120 * 0.5
+    return new_job({"action": "smooth", "label": "Flüssiger", "text": clip.get("text") or "", "video": True, "png": False,
+                    "seconds": clip.get("seconds") or max(1, round(info["seconds"])), "result_size": size, "smooth": True,
+                    "model_label": f"{round(2 * fps)} Bilder/s", "parent": clip["id"], "usual": round(usual)},
+                   [("source.mp4", src)])
+
+
+def run_smooth(job, d):
+    """The video in parts of a few seconds, each beginning with the picture the
+    one before ended on; put together, with the sound as it was."""
+    jid, src = job["id"], d / "source.mp4"
+    info = probe(src)
+    film = info["video"]
+    count = int(film.get("nb_frames") or 0) or round(info["seconds"] * rate_of(film)[1])
+    part = max(24, min(SMOOTH_PART, int(SMOOTH_BYTES / (36 * film["width"] * film["height"]))))
+    cuts = [(a, min(count - 1, a + part)) for a in range(0, count - 1, part)]
+    files = []
+    try:
+        for i, (a, b) in enumerate(cuts):
+            check_cancel(jid)
+            if len(cuts) > 1:
+                update_job(jid, phase=f"Abschnitt {i + 1} von {len(cuts)} …", part=[i + 1, len(cuts)])
+            piece = d / f"part{i + 1}.mp4"
+            files.append(piece)
+            ffmpeg("-i", src, "-map", "0:v:0", "-vf", f"trim=start_frame={a}:end_frame={b + 1},setpts=PTS-STARTPTS",
+                   "-c:v", "libx264", "-crf", "8", "-preset", "veryfast", piece)
+            with piece.open("rb") as fh:
+                r = requests.post(f"{ARGS.api}/v1/video/smooth", timeout=ARGS.timeout, headers=named(job),
+                                  data={"multiplier": "2"}, files={"video": ("part.mp4", fh, "video/mp4")})
+            if r.status_code != 200:
+                raise RuntimeError(api_error(r))
+            piece.write_bytes(r.content)
+            if int((probe(piece)["video"] or {}).get("nb_frames") or 0) <= b - a + 1:
+                raise RuntimeError("Das Video ist nicht flüssiger geworden")
+        check_cancel(jid)
+        # a part's last picture is the next one's first
+        graph = "".join(f"[{i}:v:0]trim=end_frame={2 * (b - a) + (i + 1 == len(cuts))},setpts=PTS-STARTPTS[v{i}];"
+                        for i, (a, b) in enumerate(cuts))
+        graph += "".join(f"[v{i}]" for i in range(len(cuts))) + f"concat=n={len(cuts)}:v=1:a=0,format=yuv420p[v]"
+        ffmpeg(*(x for p in files for x in ("-i", p)), "-i", src, "-filter_complex", graph, "-map", "[v]",
+               "-map", f"{len(cuts)}:a:0?", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-c:a", "copy",
+               "-map_metadata", "-1", "-movflags", "+faststart", d / "result.mp4", timeout=900)
+    finally:
+        for p in (*files, src):
+            p.unlink(missing_ok=True)
+    poster(d)
+    update_job(jid, state="done", finished=time.time(), phase=None)
+    app.logger.info("job %s smooth: %d part(s), %.0f s", jid, len(cuts), time.time() - job["started"])
+
+
 def own_job(f):
     """An uploaded video or piece of music, as an entry like any other: the video
     as H.264 for every browser, at most 1920 and 30 frames a second, the music as
@@ -1517,7 +1626,7 @@ def run_music(job, d):
         body["reprompt"] = False               # broken in ComfyUI as it runs here, see set_music
     if spec.get("fine"):                      # as in song(): under 30 s the plan left the singing out
         body.update(plan=job["seconds"] >= 30, **{k: m[k] for k in ("bpm", "key") if m.get(k)})
-    r = requests.post(f"{ARGS.api}/v1/audio/music", timeout=ARGS.timeout, json=body)
+    r = requests.post(f"{ARGS.api}/v1/audio/music", timeout=ARGS.timeout, headers=named(job), json=body)
     if r.status_code != 200:
         raise RuntimeError(api_error(r))
     check_cancel(job["id"])
@@ -1633,8 +1742,8 @@ def run_repair(job, d):
     for i, g in enumerate(groups):
         check_cancel(jid)
         if len(groups) > 1:
-            update_job(jid, phase=f"Stelle {i + 1} von {len(groups)} …")
-        r = requests.post(f"{ARGS.api}/v1/images/edits", timeout=ARGS.timeout,
+            update_job(jid, phase=f"Stelle {i + 1} von {len(groups)} …", part=[i + 1, len(groups)])
+        r = requests.post(f"{ARGS.api}/v1/images/edits", timeout=ARGS.timeout, headers=named(job),
                           data={"model": job["model"], "prompt": repair_prompt(job.get("base"), g),
                                 "boxes": json.dumps([[round(v) for v in b[:4]] for b in g]),
                                 "margin": str(MARGIN), "n": "1", "response_format": "b64_json"},
@@ -2511,7 +2620,7 @@ def actions():
                     "voices": voices, "speak_max": SPEAK_MAX, "song_max": SONG_MAX, "lyrics_max": LYRICS_MAX,
                     "song_styles": [[k, tr(v[0])] for k, v in SONG_STYLES.items()],
                     "song_voices": [[k, tr(v[0])] for k, v in SONG_VOICES.items()],
-                    "music": music_offer(avail),
+                    "music": music_offer(avail), "smooth": avail(SMOOTH) is not False, "smooth_max": SMOOTH_SECONDS,
                     "variants_max": VARIANTS_MAX, "expand": bool(getattr(ARGS, "expand_slot", 0)),
                     "groups": [tr(g) for g, _ in GROUPS], "styles": [[k, tr(v[0])] for k, v in STYLES.items()]})
 
@@ -2610,7 +2719,10 @@ def new_job(fields, files=()):
     d = job_path(jid)
     d.mkdir(parents=True)
     for name, body in files:
-        (d / name).write_bytes(body)
+        if isinstance(body, Path):             # a result that stays as it is: no second copy of it
+            os.link(body, d / name)
+        else:
+            (d / name).write_bytes(body)
     job = dict(fields, id=jid, state="queued", created=time.time())
     if current_user():
         job["user"] = current_user()
@@ -2791,12 +2903,12 @@ def make_jobs():
             return jsonify([public(j) for j in jobs])
         if action == "music":
             return jsonify([public(j) for j in music_jobs(f, text)])
-        if action in ("score", "join", "own"):
+        if action in ("score", "join", "own", "smooth"):
             try:
-                return jsonify([public({"score": score_job, "join": join_job, "own": own_job}[action](f))])
+                return jsonify([public({"score": score_job, "join": join_job, "own": own_job, "smooth": smooth_job}[action](f))])
             except (RuntimeError, OSError, subprocess.SubprocessError) as e:
                 app.logger.warning("%s: %s", action, e)
-                return error("Die Datei lässt sich nicht lesen" if action == "own" else "Das Zusammenfügen hat nicht geklappt", 500)
+                return error("Die Datei lässt sich nicht lesen" if action in ("own", "smooth") else "Das Zusammenfügen hat nicht geklappt", 500)
         if action in ("check", "repair"):
             return jsonify([public(repair_job(action, f))])
         if action in RECIPES:

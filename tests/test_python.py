@@ -2077,6 +2077,70 @@ class Darkroom(unittest.TestCase):
         self.assertEqual(len(darkroom.all_jobs()), before)                 # and nothing left behind
         self.assertEqual(client.get(f"/darkroom/api/jobs/{m['id']}/last").status_code, 404)
 
+    def test_a_running_job_says_how_far_it_is(self):
+        from unittest import mock
+        job = darkroom.new_job({"action": "sing", "label": "Singen", "model": "m", "text": ""})
+        while not darkroom._queue.empty():
+            darkroom._queue.get_nowait()
+        darkroom.update_job(job["id"], state="running", started=time.time(), part=[2, 4])
+        client, asked = darkroom.app.test_client(), []
+
+        def far(answer, status=200):
+            def get(url, **kw):
+                asked.append(url)
+                return mock.Mock(status_code=status, json=lambda: answer)
+            for k, (_, p) in list(darkroom._progress.items()):
+                darkroom._progress[k] = (0, p)                             # the second is over
+            with mock.patch.object(darkroom.requests, "get", side_effect=get):
+                client.get("/darkroom/api/jobs")
+                return client.get(f"/darkroom/api/jobs/{job['id']}").get_json()["progress"]
+        self.assertEqual(far({}, 404), {"phase": "steps", "share": 0.25})
+        self.assertEqual(far({"phase": "steps", "share": 0.5, "step": 4, "steps": 8}),
+                         {"phase": "steps", "share": 0.375, "step": 4, "steps": 8})        # the second of four parts, half done
+        self.assertEqual(asked[-1], f"http://api/v1/progress/{job['id']}")
+        self.assertEqual(len(asked), 2)                                    # asked once for several pages
+        self.assertEqual(far({}, 404), {"phase": "finishing", "share": 0.5})                # done there, on its way here
+        darkroom.update_job(job["id"], part=[3, 4])
+        self.assertEqual(far({}, 404), {"phase": "steps", "share": 0.5})   # between two parts
+        self.assertEqual(darkroom.named(job), {"X-Request-Id": job["id"]})
+
+    @unittest.skipIf(shutil.which("ffmpeg") is None, "needs ffmpeg")
+    def test_a_clip_gets_twice_the_pictures_in_parts(self):
+        import subprocess
+        from unittest import mock
+        d = darkroom.job_path("20260101-000000-cccccc")
+        d.mkdir(parents=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=24:duration=4", "-f", "lavfi",
+                        "-i", "sine=duration=4", str(d / "result.mp4")], check=True)
+        darkroom.write_job({"id": d.name, "state": "done", "created": 1, "label": "x", "action": "x", "video": True, "seconds": 4, "text": "Wellen"})
+        got = []
+
+        def post(url, headers=None, data=None, files=None, timeout=None):
+            path = Path(self.tmp.name) / "in.mp4"
+            path.write_bytes(files["video"][1].read())
+            n = int(darkroom.probe(path)["video"]["nb_frames"])
+            got.append((url, headers["X-Request-Id"], n))
+            out = Path(self.tmp.name) / "out.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=48:duration=9", "-frames:v", str(2 * n - 1), str(out)], check=True)
+            return mock.Mock(status_code=200, content=out.read_bytes())
+        with mock.patch.object(darkroom, "SMOOTH_PART", 40), mock.patch.object(darkroom.requests, "post", side_effect=post), \
+             mock.patch.object(darkroom, "notify"):
+            job = self.post(action="smooth", video=d.name).get_json()[0]
+            self.assertEqual((job["state"], job["model_label"], job["text"], job["smooth"]), ("queued", "48 Bilder/s", "Wellen", True))
+            darkroom.run_job(job["id"])
+        job = darkroom.read_job(job["id"])
+        self.assertEqual((job["state"], job.get("error")), ("done", None))
+        self.assertEqual(got, [("http://api/v1/video/smooth", job["id"], n) for n in (41, 41, 16)])       # 96 pictures, the ends shared
+        here = darkroom.job_path(job["id"])
+        self.assertEqual(sorted(f.name for f in here.iterdir()), ["job.json", "result.mp4", "result.poster.jpg"])
+        seen = darkroom.probe(here / "result.mp4")
+        self.assertEqual((seen["video"]["nb_frames"], seen["video"]["avg_frame_rate"]), ("191", "48/1"))
+        self.assertAlmostEqual(float(seen["audio"]["duration"]), 4, delta=0.1)
+        self.assertTrue((d / "result.mp4").is_file())
+        self.assertEqual(self.post(action="smooth", video=job["id"]).status_code, 400)     # smooth already
+        with mock.patch.object(darkroom, "SMOOTH_SECONDS", 2):
+            self.assertEqual(self.post(action="smooth", video=d.name).status_code, 400)
+
     def test_music_refuses_what_it_cannot_make(self):
         for form in ({"model": "song", "style": "pop"}, {"model": "song", "lyrics": "la"}, {"model": "nope"},
                      {"model": "instrumental"}, {"model": "instrumental", "category": "sfx", "style": "film"},
@@ -3209,6 +3273,86 @@ class ImageClips(unittest.TestCase):
     def test_every_clip_workflow_is_bundled(self):
         for stem in images.CLIP_WORKFLOWS.values():
             self.assertTrue((ROOT / "comfyui" / "api" / "video" / f"{stem}.json").is_file(), stem)
+
+    def test_progress_counts_the_steps_that_will_run(self):
+        folder = ROOT / "comfyui" / "api" / "video"
+        graph = json.loads((folder / "LTX-2.5 Video (int8, distilled).json").read_text())
+        kinds = sorted(graph[k]["class_type"] for k in images.steppers(graph))
+        self.assertEqual(len(kinds), 2, kinds)                             # its two stages; FILM and SeedVR2 are switched off
+        self.assertNotIn("FrameInterpolate", kinds)
+        film = json.loads((folder / f"{images.SMOOTH_WORKFLOW}.json").read_text())
+        self.assertEqual({film[k]["class_type"] for k in images.steppers(film)}, {"FrameInterpolate"})
+        node = lambda state, value=0, most=1: {"state": state, "value": value, "max": most}
+        say = lambda nodes: images.progress_of(nodes, {"a", "b"})
+        self.assertEqual(say({"x": node("running", 5, 9)}), {"phase": "loading", "share": 0})     # not a step of the work
+        self.assertEqual(say({"a": node("running", 2, 8)}), {"phase": "steps", "share": 0.125, "step": 2, "steps": 8})
+        self.assertEqual(say({"a": node("finished", 8, 8), "x": node("running")}), {"phase": "steps", "share": 0.5})
+        self.assertEqual(say({"a": node("finished"), "b": node("finished")})["phase"], "finishing")
+
+    def test_progress_is_heard_over_the_websocket_and_nothing_depends_on_it(self):
+        import socket
+        import threading
+        from unittest import mock
+        heard, ask = [], images.app.test_client()
+
+        def frame(kind, body):
+            n = len(body)
+            return bytes([0x80 | kind]) + (bytes([n]) if n < 126 else bytes([126]) + n.to_bytes(2, "big") if n < 65536
+                                           else bytes([127]) + n.to_bytes(8, "big")) + body
+        server = socket.create_server(("127.0.0.1", 0))
+        pong = threading.Event()
+
+        def comfy():
+            c, _ = server.accept()
+            head = b""
+            while b"\r\n\r\n" not in head:
+                head += c.recv(4096)
+            heard.append(head.split(b"\r\n")[0].decode())
+            state = {"type": "progress_state", "data": {"nodes": {"1": {"state": "running", "value": 3, "max": 4}}}}
+            text = json.dumps(dict(state, pad="x" * 70000)).encode()
+            c.sendall(b"HTTP/1.1 101 Switching Protocols\r\n\r\n" + frame(2, b"a preview") + frame(1, b'{"type": "status"}')
+                      + bytes([0x01, 5]) + text[:5] + frame(0, text[5:]) + frame(9, b"hi"))
+            if c.recv(64) == bytes([0x8a, 0x82, 0, 0, 0, 0]) + b"hi":
+                pong.set()
+
+        def work(client, graph, front):
+            self.assertIn(client, heard[0])
+            self.assertTrue(pong.wait(5))
+            seen.append(ask.get("/v1/progress/job-1").get_json())
+            return {}
+        seen = []
+        threading.Thread(target=comfy, daemon=True).start()
+        graph = {"1": {"class_type": "KSampler", "inputs": {}}}
+        with mock.patch.object(images.ARGS, "comfy", f"http://127.0.0.1:{server.getsockname()[1]}", create=True), \
+             mock.patch.object(images, "execute_as", side_effect=work) as run:
+            with images.app.test_request_context(headers={"X-Request-Id": "job-1"}):
+                images.execute(graph)
+            self.assertEqual(seen, [{"phase": "steps", "share": 0.75, "step": 3, "steps": 4}])
+            self.assertEqual(ask.get("/v1/progress/job-1").status_code, 404)       # over with the work
+            server.close()
+            run.side_effect = None
+            with images.app.test_request_context(headers={"X-Request-Id": "job-2"}), self.assertLogs(images.app.logger, "WARNING"):
+                images.execute(graph)                                      # nobody listens: it runs all the same
+            images.execute(graph)                                          # and outside a request
+        self.assertEqual(run.call_count, 3)
+
+    def test_smooth_fills_the_film_workflow(self):
+        from unittest import mock
+        ran = []
+        client = images.app.test_client()
+        with mock.patch.object(images.ARGS, "api", str(ROOT / "comfyui" / "api"), create=True), \
+             mock.patch.object(images, "missing_models", return_value=[]), \
+             mock.patch.object(images, "upload", return_value="llmctl-api/x.mp4"), \
+             mock.patch.object(images.ARGS, "comfy", "http://comfy", create=True), \
+             mock.patch.object(images.requests, "get", side_effect=lambda url, params, timeout: mock.Mock(content=params["filename"].encode())), \
+             mock.patch.object(images, "execute", side_effect=lambda g: ran.append(g) or {
+                 "4": {"images": [{"filename": "given.mp4", "subfolder": "llmctl-api", "type": "input"}]},      # LoadVideo's own
+                 "7": {"images": [{"filename": "made.mp4", "subfolder": "llmctl-api", "type": "output"}]}}):
+            r = client.post("/v1/video/smooth", data={"video": (io.BytesIO(b"x"), "a.mp4"), "multiplier": "2"})
+            self.assertEqual((r.status_code, r.data), (200, b"made.mp4"))
+            self.assertEqual(self.node(ran[0], "LoadVideo", "Load Video")["inputs"]["file"], "llmctl-api/x.mp4")
+            for bad in ({}, {"video": (io.BytesIO(b"x"), "a.mp4"), "multiplier": "9"}):
+                self.assertEqual(client.post("/v1/video/smooth", data=bad).status_code, 400)
 
     def test_the_clip_takes_the_pictures_shape(self):
         self.assertEqual(images.clip_size(None, self.png(1280, 720)), (1280, 704))

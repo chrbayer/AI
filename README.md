@@ -2587,6 +2587,23 @@ The metadata, a phone's location among it, is dropped, the uploaded file is not
 kept, and only containers of sound and film are read, no playlists. ffmpeg does
 all of it within the request, no wait behind ComfyUI's jobs.
 
+*Smoother* (*Flüssiger*) gives a clip of up to 60 s twice the pictures a second
+with Google's FILM, through the image API's `/v1/video/smooth` (`video`,
+`multiplier` 2 to 4): 13 s for 3 s of a *Fast* clip, about a minute for 5 s at
+1280×704. ComfyUI holds every picture of a video in memory, so Darkroom sends
+it in parts of at most 240, each beginning with the last picture of the one
+before. The sound is copied as it is. Join first, smooth afterwards.
+
+**How far a job is.** A running job shows ComfyUI's own count of its steps: a
+bar and percentage in the viewer and the history, *Step 3 of 8* in the viewer,
+and before and after the steps that models are loading or the result is being
+finished. For this the image API listens on ComfyUI's websocket while a request
+runs that names itself (`X-Request-Id`) and tells it under
+`/v1/progress/<name>`: `phase` (waiting, loading, steps, finishing), `share`
+from 0 to 1, `step` of `steps`. The share counts steps, not time: loading comes
+before it and decoding after. Stages that a workflow has switched off are not
+counted. A song's sections and a repair's spots are counted in.
+
 *Photo sings it* (*Foto singt es*) in a song's viewer hands it to *Make it
 sing*, lyrics and all; that takes its first 60 s.
 

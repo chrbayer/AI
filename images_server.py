@@ -28,6 +28,10 @@
                                   to 10 s) the picture speaks or sings it (ltx-25-talking), and with
                                   "end_strength" (0.7) ends on the picture again. It stays in
                                   ComfyUI's output/llmctl-api/: there is no temp node for video
+    POST /v1/video/smooth         multipart: "video", "multiplier" (2-4): the MP4 with that many
+                                  times the pictures a second (Google's FILM), its sound kept
+    GET  /v1/progress/<name>      how far the request is that was sent with X-Request-Id: <name>:
+                                  "phase" (waiting|loading|steps|finishing), "share" 0-1, "step", "steps"
     POST /v1/images/check         image (+ prompt, max_area): the artifacts a vision model sees,
                                   with boxes to repaint and a prompt for each (needs --vision)
     GET  /v1/models               the workflows whose models ComfyUI has, and the
@@ -51,8 +55,10 @@ import base64
 import hashlib
 import io
 import json
+import os
 import random
 import re
+import socket
 import subprocess
 import tempfile
 import threading
@@ -60,9 +66,10 @@ import time
 import uuid
 import wave
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, has_request_context, jsonify, request
 
 try:                              # the mask from boxes, /check's sizes and preview
     from PIL import Image, ImageDraw, ImageFont
@@ -507,11 +514,145 @@ def prepare(graph, prompt, size, images, mask=None, strength=None, pad=None, box
 
 # ── running it ───────────────────────────────────────────────
 
+# How far a request is. ComfyUI tells it over a websocket, to the client a
+# workflow was queued for. A caller that wants to know names its request
+# (X-Request-Id) and asks /v1/progress/<name> meanwhile; without a name nothing
+# is listened to, and when the listening fails the work goes on without it.
+STEPPERS = {"KSampler", "KSamplerAdvanced", "SamplerCustom", "SamplerCustomAdvanced", "FrameInterpolate"}
+_progress = {}                                     # name → what /v1/progress answers
+
+
+def steppers(graph):
+    """The nodes that work in steps and will run: a switched-off branch does not."""
+    used = {v[0] for n in graph.values() for v in n["inputs"].values() if isinstance(v, list) and len(v) == 2 and v[0] in graph}
+    todo, seen = [k for k in graph if k not in used], set()
+    while todo:
+        k = todo.pop()
+        if k in seen:
+            continue
+        seen.add(k)
+        inputs = dict(graph[k]["inputs"])
+        if graph[k]["class_type"] == "ComfySwitchNode":
+            on = inputs.get("switch")
+            if isinstance(on, list) and graph.get(on[0], {}).get("class_type") == "PrimitiveBoolean":
+                on = graph[on[0]]["inputs"].get("value")
+            if isinstance(on, bool):
+                inputs.pop("on_false" if on else "on_true", None)
+        todo += [v[0] for v in inputs.values() if isinstance(v, list) and len(v) == 2 and v[0] in graph]
+    return {k for k in seen if graph[k]["class_type"] in STEPPERS}
+
+
+def progress_of(nodes, expected):
+    """ComfyUI's progress_state in short: the phase, the step, and the share of all steps."""
+    stepping = {k: n for k, n in nodes.items() if k in expected}
+    share = sum(1.0 if n["state"] == "finished" else min(1.0, n["value"] / (n["max"] or 1)) for n in stepping.values())
+    now = next((n for n in stepping.values() if n["state"] == "running" and n["max"] > 1), None)
+    out = {"phase": "steps" if share else "loading", "share": round(share / len(expected), 3) if expected else 0}
+    if expected and out["share"] >= 1:
+        out["phase"] = "finishing"
+    elif now and now["value"]:
+        out.update(step=int(now["value"]), steps=int(now["max"]))
+    return out
+
+
+class Listener(threading.Thread):
+    """Reads ComfyUI's messages for one client id; the few lines of a websocket
+    client that only listens, so no package is needed for it."""
+
+    def __init__(self, client, name, expected):
+        super().__init__(daemon=True)
+        self.name_, self.expected = name, expected
+        u = urlsplit(ARGS.comfy)
+        self.sock = socket.create_connection((u.hostname, u.port or 80), timeout=5)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall(f"GET /ws?clientId={client} HTTP/1.1\r\nHost: {u.netloc}\r\nUpgrade: websocket\r\n"
+                          f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+        head = b""
+        while not head.endswith(b"\r\n\r\n"):
+            head += self.read(1)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise OSError("ComfyUI opened no websocket")
+        self.sock.settimeout(None)
+
+    def read(self, n):
+        out = bytearray()
+        while len(out) < n:
+            part = self.sock.recv(min(1 << 16, n - len(out)))
+            if not part:
+                raise OSError("closed")
+            out += part
+        return bytes(out)
+
+    def messages(self):
+        text = b""
+        while True:
+            first, second = self.read(2)
+            size = second & 127
+            if size > 125:
+                size = int.from_bytes(self.read(2 if size == 126 else 8), "big")
+            body, kind = self.read(size), first & 15
+            if kind == 8:
+                return
+            if kind == 9:                              # ping: a pong, masked as a client must
+                self.sock.sendall(bytes([0x8a, 0x80 | len(body), 0, 0, 0, 0]) + body)
+            elif kind in (0, 1):
+                text += body
+                if first & 128:
+                    yield text
+                    text = b""
+
+    def run(self):
+        try:
+            for m in self.messages():
+                m = json.loads(m)
+                if m.get("type") == "execution_start":
+                    _progress[self.name_] = {"phase": "loading", "share": 0}
+                elif m.get("type") == "progress_state":
+                    _progress[self.name_] = progress_of(m["data"]["nodes"], self.expected)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+    def close(self):
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.join(5)
+        self.sock.close()
+
+
+@app.get("/v1/progress/<name>")
+def progress(name):
+    p = _progress.get(name)
+    return jsonify(p) if p else error("nothing runs under this name", 404)
+
+
 def execute(graph, front=False):
+    """execute_as(), with its progress kept when the caller named the request."""
+    client = str(uuid.uuid4())
+    name = (request.headers.get("X-Request-Id") or "")[:64] if has_request_context() else ""
+    listener = None
+    if name:
+        _progress[name] = {"phase": "waiting", "share": 0}
+        try:
+            listener = Listener(client, name, steppers(graph))
+            listener.start()
+        except OSError as e:
+            _progress.pop(name, None)
+            app.logger.warning("no progress for %s: %s", name, e)
+    try:
+        return execute_as(client, graph, front)
+    finally:
+        if listener:
+            listener.close()
+        _progress.pop(name, None)
+
+
+def execute_as(client, graph, front):
     """Queue the workflow, wait for it, return its outputs as ComfyUI's history has them.
     front: ahead of whatever waits (it still waits for the one running)."""
     r = requests.post(f"{ARGS.comfy}/prompt",
-                      json={"prompt": graph, "client_id": str(uuid.uuid4()), "front": front}, timeout=60)
+                      json={"prompt": graph, "client_id": client, "front": front}, timeout=60)
     if r.status_code != 200:
         try:
             j = r.json()
@@ -1469,6 +1610,19 @@ def set_clip(graph, name, prompt, images, seconds, size, fast, seed, audio=None,
     return out
 
 
+def made_video(graph):
+    """Run the workflow, return the video it made — not the one it was given,
+    which ComfyUI lists too, as LoadVideo's."""
+    made = [v for out in execute(graph).values() for v in out.get("images", []) + out.get("videos", [])
+            if str(v.get("filename", "")).endswith((".mp4", ".webm", ".mkv")) and v.get("type") != "input"]
+    if not made:
+        raise RuntimeError("the workflow gave no video")
+    q = {"filename": made[0]["filename"], "subfolder": made[0].get("subfolder", ""), "type": made[0].get("type", "output")}
+    v = requests.get(f"{ARGS.comfy}/view", params=q, timeout=300)
+    v.raise_for_status()
+    return v.content
+
+
 @app.post("/v1/video/clips")
 def clips():
     def go():
@@ -1505,17 +1659,51 @@ def clips():
         t0 = time.time()
         w, h = set_clip(graph, name, prompt.strip(), images, seconds, size, quality == "fast", seed, audio,
                         end)
-        made = [v for out in execute(graph).values() for v in out.get("images", []) + out.get("videos", [])
-                if str(v.get("filename", "")).endswith((".mp4", ".webm", ".mkv"))]
-        if not made:
-            raise RuntimeError("the workflow gave no video")
-        q = {"filename": made[0]["filename"], "subfolder": made[0].get("subfolder", ""), "type": made[0].get("type", "output")}
-        v = requests.get(f"{ARGS.comfy}/view", params=q, timeout=300)
-        v.raise_for_status()
+        clip = made_video(graph)
         app.logger.info("clip %s: %dx%d, %s s in %.1f s, seed %d", name, w, h, seconds or "voice-long",
                         time.time() - t0, seed)
-        return Response(v.content, mimetype="video/mp4",
+        return Response(clip, mimetype="video/mp4",
                         headers={"X-Seed": str(seed), "X-Model": name, "X-Size": f"{w}x{h}"})
+    return handle(go)
+
+
+# Google's FILM puts pictures between a video's. ComfyUI holds all of them in
+# memory at once (36 bytes a pixel and picture at 2×): a long video comes in parts.
+SMOOTH, SMOOTH_WORKFLOW = "film-interpolation", "Video Frame Interpolation (FILM)"
+
+
+def smooth_workflow():
+    path = Path(ARGS.api) / "video" / f"{SMOOTH_WORKFLOW}.json"
+    return path if path.is_file() else None
+
+
+@app.post("/v1/video/smooth")
+def smooth():
+    """A video with `multiplier` times the pictures a second, just as long; its sound stays."""
+    def go():
+        if "video" not in request.files:
+            raise Refused("video is required, as a file")
+        try:
+            times = int(request.form.get("multiplier") or 2)
+        except ValueError:
+            times = 0
+        if not 2 <= times <= 4:
+            raise Refused("multiplier is 2 to 4")
+        path = smooth_workflow()
+        if path is None:
+            raise Refused(f"the workflow '{SMOOTH_WORKFLOW}' is not there")
+        graph = json.loads(path.read_text())
+        lacking = missing_models(graph)
+        if lacking:
+            raise Refused(f"'{SMOOTH}' needs models ComfyUI does not have: {', '.join(lacking)} "
+                          f"— llmctl download comfy \"{path.stem}\"")
+        t0 = time.time()
+        clip_node(graph, "LoadVideo", "Load Video")["inputs"]["file"] = upload(request.files["video"].read(), ".mp4")
+        clip_node(graph, "PrimitiveInt", "Int (Multiplier)")["inputs"]["value"] = times
+        clip_node(graph, "SaveVideo", "Save Video")["inputs"]["filename_prefix"] = "llmctl-api/smooth"
+        clip = made_video(graph)
+        app.logger.info("smooth %d×: %.1f s", times, time.time() - t0)
+        return Response(clip, mimetype="video/mp4", headers={"X-Model": SMOOTH})
     return handle(go)
 
 
@@ -1539,6 +1727,10 @@ def models():
             if not missing_models(json.loads(path.read_text())):
                 data[name] = {"id": name, "object": "model", "owned_by": "comfyui",
                               "endpoints": ["/v1/video/clips"], "parameters": ["seconds", "quality"]}
+        path = smooth_workflow()
+        if path and not missing_models(json.loads(path.read_text())):
+            data[SMOOTH] = {"id": SMOOTH, "object": "model", "owned_by": "comfyui",
+                            "endpoints": ["/v1/video/smooth"], "parameters": ["multiplier"]}
         return jsonify({"object": "list", "data": list(data.values())})
     return handle(go)
 

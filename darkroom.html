@@ -207,9 +207,13 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .layer .bar button { background: rgba(255,255,255,.14); border: none; color: #fff; border-radius: 12px; min-height: 52px;
                      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; }
 .layer .bar button svg { width: 22px; height: 22px; }
-@media (max-width: 899px) { .layer .bar.many { flex-wrap: wrap; } .layer .bar.many button { flex: 1 1 30%; } }
+@media (max-width: 899px) { .layer .bar.many { flex-wrap: wrap; } .layer .bar.many button { flex: 1 1 22%; } }
 .layer .bar button.primary { background: var(--accent); color: #fff; }
 .layer .bar button:disabled { opacity: .4; }
+.meter { width: min(280px, 70vw); height: 8px; border-radius: 4px; background: rgba(255,255,255,.2); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .6s; }
+.job { position: relative; overflow: hidden; }
+.job > .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--warn); }
 .waiting .cancel { margin-top: 18px; background: rgba(255,255,255,.14); border: none; color: #fff; border-radius: 999px;
                    padding: 10px 22px; font: inherit; font-weight: 600; }
 .waiting .cancel:disabled { opacity: .5; }
@@ -697,6 +701,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
     <button type="button" class="hidden" id="vSing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg>Foto singt es</button>
     <button type="button" class="hidden" id="vScore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg><span></span></button>
     <button type="button" class="hidden" id="vGoOn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5v14l9-7zM18 5v14"/></svg>Fortsetzen</button>
+    <button type="button" class="hidden" id="vSmooth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9c3-4 6-4 9 0s6 4 9 0M3 16c3-4 6-4 9 0s6 4 9 0"/></svg>Flüssiger</button>
     <button type="button" class="hidden" id="vJoin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="7" height="10" rx="1"/><rect x="14" y="7" width="7" height="10" rx="1"/><path d="M10 12h4"/></svg>Anhängen</button>
     <button type="button" id="vAgain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Nochmal</button>
     <button type="button" id="vDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>Löschen</button>
@@ -887,6 +892,8 @@ const EN = {
   "{n} · {size} · nach {days} Tagen endgültig gelöscht": "{n} · {size} · deleted for good after {days} days", "{n} als Favorit": "{n} made favourites", "{n} kein Favorit mehr": "{n} no longer favourites",
   "{n} wiederhergestellt": "{n} restored", "{n} endgültig gelöscht": "{n} deleted for good", "{n} laufen gerade und bleiben.": "{n} are running and stay.", "Davon lässt sich nichts sichern.": "There is nothing to save among them.",
   "Abspielen": "Play", "Anhalten": "Pause",
+  "Flüssiger": "Smoother", "Fortschritt": "Progress", "Modelle werden geladen …": "Loading the models …", "Wird fertiggestellt …": "Finishing …",
+  "ComfyUI ist noch mit etwas anderem beschäftigt.": "ComfyUI is still busy with something else.", "{p} % · {t}": "{p} % · {t}",
   "Fortsetzen": "Continue", "Aneinanderhängen": "Join", "Anhängen": "Join", "＋ Eigene Datei": "＋ Own file", "＋ Eigenes Video": "＋ Own video", "＋ Eigenes Video oder Musik hochladen": "＋ Upload a video or music of your own",
   "In der Reihenfolge antippen, in der sie laufen sollen.": "Tap them in the order they should run.", "Noch ein Video wählen": "Choose another video", "{n} Videos aneinanderhängen · {d}": "Join {n} videos · {d}",
   "Wird zusammengesetzt …": "Putting it together …", "Wird hochgeladen … {n} %": "Uploading … {n} %", "Wird umgewandelt …": "Converting …", "Hochgeladen": "Uploaded", "Die Verbindung ist abgebrochen.": "The connection broke off.",
@@ -1108,7 +1115,7 @@ async function loadActions() {
   secondsChips("seconds", (n) => { S.seconds = n; renderEdit(); });
   secondsChips("genSeconds", (n) => { S.genSeconds = n; renderGen(); });
   S.groups = r.groups || []; S.styles = r.styles || []; S.voiceMax = r.voice_max || 10; S.voices = r.voices || [];
-  S.songMax = r.song_max || 60; S.songStyles = r.song_styles || []; S.songVoices = r.song_voices || [];
+  S.smooth = !!r.smooth; S.smoothMax = r.smooth_max || 60; S.songMax = r.song_max || 60; S.songStyles = r.song_styles || []; S.songVoices = r.song_voices || [];
   $("lyrics").maxLength = r.lyrics_max || 600; renderSong();
   $("speakText").maxLength = r.speak_max || 150; renderSpeak(); S.expand = !!r.expand;
   const box = $("actions"); box.innerHTML = "";
@@ -1167,6 +1174,7 @@ function typical(job) {
     const m = S.music.offer && S.music.offer.models.find((x) => x.id === job.music.kind);
     return m ? musicTime(m, job.seconds) : null;
   }
+  if (job.usual) return job.usual;
   if (job.action === "check") return 150;                     // vision model up, check, down
   if (job.action === "repair") return (job.quality === "best" ? 80 : 30) * Math.max(1, (job.boxes || []).length);
   if (job.action === "generate") {
@@ -2474,11 +2482,21 @@ function elapsed(job) {
   return s < 60 ? s + " s" : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min";
 }
 
+// How far a running job is, from ComfyUI's own count of its steps; 0: not known (yet).
+function percent(job) { return job.progress ? Math.floor(100 * job.progress.share) : 0; }
+function progressText(p) {
+  if (!p) return "";
+  if (p.phase === "waiting") return t("ComfyUI ist noch mit etwas anderem beschäftigt.");
+  if (p.phase === "loading") return t("Modelle werden geladen …");
+  if (p.phase === "finishing") return t("Wird fertiggestellt …");
+  return p.step ? t("Schritt {n} von {m}", { n: p.step, m: p.steps }) : "";
+}
+
 function stateText(job) {
   if (job.cancelled) return t("Abgebrochen");
   if (job.state === "queued" && !job.after && !job.ahead) return t("Wird vorbereitet …");   // only being picked up
   if (job.state === "queued") return job.position > 1 ? t("Wartet (#{n})", { n: job.position }) : t("Wartet");
-  if (job.state === "running") return t("Läuft · {t}", { t: elapsed(job) });
+  if (job.state === "running") return percent(job) ? t("{p} % · {t}", { p: percent(job), t: elapsed(job) }) : t("Läuft · {t}", { t: elapsed(job) });
   if (job.state === "done") return t("Fertig");
   return t("Fehler");
 }
@@ -2526,6 +2544,7 @@ function renderJobs() {
     meta.append(title, sub);
     const st = document.createElement("div"); st.className = "state " + j.state; st.textContent = stateText(j);
     b.append(thumb, meta, st);
+    if (j.state === "running" && percent(j)) { const m = document.createElement("i"); m.className = "bar"; m.style.width = percent(j) + "%"; b.appendChild(m); }
     b.onclick = () => openViewer(j.id);
     box.appendChild(b);
     if (held === j.id) b.focus({ preventScroll: true });
@@ -2547,7 +2566,8 @@ function openViewer(id, all) {
   for (const b of $("vBar").children) b.style.display = done || b.id === "vDelete" || b.id === "vAgain" ? "" : "none";
   show("vGoOn", done && !!job.video && S.actions.some((x) => x.id === "animate" && x.available !== false));
   show("vJoin", done && !!job.video);
-  $("vBar").classList.toggle("many", done && !!job.video);              // six of them: two rows on a phone
+  show("vSmooth", done && !!job.video && !job.smooth && S.smooth && job.seconds <= S.smoothMax);
+  $("vBar").classList.toggle("many", done && !!job.video);              // seven of them: two rows on a phone
   show("vAgain", job.action === "generate" || !!job.music && job.action === "music" || S.actions.some((x) => x.id === job.action));
   show("vSing", done && !!job.music && !!job.music.lyrics && S.actions.some((x) => x.id === "sing" && x.available !== false));
   show("vScore", done && !!(job.music || job.video));
@@ -2591,7 +2611,7 @@ function openViewer(id, all) {
   else {
     const w = document.createElement("div"); w.className = "waiting";
     if (job.state === "failed") w.innerHTML = '<b></b><span id="vErr"></span>';
-    else w.innerHTML = '<div class="spinner"></div><b id="vState"></b><span id="vHint"></span>'
+    else w.innerHTML = '<div class="spinner"></div><b id="vState"></b><div class="meter hidden" id="vMeter" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><span id="vStep"></span><span id="vHint"></span>'
       + '<button type="button" class="cancel" id="vCancel"></button>';
     if (job.state === "failed") w.querySelector("b").textContent = t("Das hat nicht geklappt.");
     else w.querySelector("#vCancel").textContent = t("Abbrechen");
@@ -2610,7 +2630,7 @@ function info(job) {
   if (job.music) return [clock(job.loop && job.loop.seconds ? Math.round(job.loop.seconds) : job.seconds), job.model_label, job.music.bpm && job.music.bpm + " BPM", elapsed(job)].filter(Boolean).join(" · ");
   if (job.video) parts.push(clock(job.seconds));
   if (job.model_label) parts.push(job.model_label);
-  if (!["score", "join", "own"].includes(job.action) && (job.video || (!job.model_label && job.action !== "generate"))) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
+  if (!["score", "join", "own", "smooth"].includes(job.action) && (job.video || (!job.model_label && job.action !== "generate"))) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
   if (job.uncensored) parts.push(t("unzensiert"));
   if (job.started && job.finished) parts.push(elapsed(job));
   if (job.action === "check") return (job.artifacts.length ? t("{n} Stelle(n) gefunden – abwählen, was gesund ist", { n: job.artifacts.length })
@@ -2626,6 +2646,9 @@ function updateWaiting(job) {
   const stopping = job.phase === t("Wird abgebrochen …");
   $("vCancel").disabled = stopping; $("vCancel").textContent = t(stopping ? "Wird abgebrochen …" : "Abbrechen");
   $("vState").textContent = stateText(job);
+  const p = job.state === "running" && !stopping ? job.progress : null;
+  show("vMeter", !!p); $("vMeter").firstChild.style.width = percent(job) + "%"; $("vMeter").setAttribute("aria-valuenow", percent(job));
+  $("vMeter").setAttribute("aria-label", t("Fortschritt")); $("vStep").textContent = progressText(p);
   const typ = typical(job);
   const later = t("Du kannst die Seite schließen – das Ergebnis kommt in den Verlauf.");
   $("vHint").textContent = stopping ? t("ComfyUI hält nach dem laufenden Schritt an.")
@@ -3394,6 +3417,14 @@ $("vScore").onclick = () => openScore(jobById(S.viewing.id));
 $("scoreFile").onchange = async (e) => {
   const pick = S.score && S.score.pick, job = await uploadOwn(e.target, pick);
   if (job && S.score && S.score.pick === pick) { S.score[pick] = job.id; await fillScore(pick); }
+};
+$("vSmooth").onclick = async () => {
+  const fd = new FormData(); fd.append("action", "smooth"); fd.append("video", S.viewing.id);
+  $("vSmooth").disabled = true;
+  try {
+    const [job] = await api("/jobs", { method: "POST", body: fd });
+    await refreshJobs(); schedule(); closeViewer(); openViewer(job.id);
+  } catch (e) { toast(e.message, 4000); } finally { $("vSmooth").disabled = false; }
 };
 $("vGoOn").onclick = goOn; $("vJoin").onclick = () => openJoin(jobById(S.viewing.id));
 $("joinClose").onclick = $("joinBg").onclick = closeJoin; $("joinOk").onclick = makeJoin;
