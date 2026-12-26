@@ -2196,9 +2196,13 @@ llmctl update comfy --master          # master instead of the releases (download
   "<what is heard>"` in the plan the video gets one soundtrack instead:
   Stable Audio 3 (SFX) makes it as long as the video, three takes, and the
   most even one goes under the picture. That costs ~10 s and was even from
-  first to last frame. Write it in English: the model gets the text as it
-  is, and birds asked for in German were in none of six takes, in English
-  in all six. Until 1.122 the text went through the workflow's Qwen3.5
+  first to last frame. It may be written in German (or any language):
+  Stable Audio reads English only — birds asked for in German were in none
+  of six takes, in English in all six —, so what is not clearly English is
+  translated by Darkroom's language model (`LLMCTL_DARKROOM_EXPAND_MODEL`),
+  started for it when it does not run and stopped again; the English is
+  printed and kept in `ambience_english.json` beside the takes. Without
+  ~32 GiB free the text goes on as written, with a note. Until 1.122 the text went through the workflow's Qwen3.5
   first, which fails in ComfyUI with `--disable-async-offload`
   ([#18414](https://github.com/Comfy-Org/ComfyUI/issues/18414)): no
   ambience at all; and the takes fell silent 0.6 s before the video ended.

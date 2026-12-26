@@ -7764,7 +7764,10 @@ cmd_storyboard() {
     local slot url=""
     slot=$(_comfyui_slots | head -1)
     [[ -n "$slot" ]] && url="http://127.0.0.1:$(( PORT_BASE_SERVER + slot ))"
-    python3 "$LIB_DIR/storyboard.py" --url "$url" --workflows "$COMFYUI_SHARE/api" "$@"
+    # The language model that puts an ambience into English: Darkroom's.
+    python3 "$LIB_DIR/storyboard.py" --url "$url" --workflows "$COMFYUI_SHARE/api" --llmctl "$(readlink -f "${BASH_SOURCE[0]}")" \
+        --writer "$DARKROOM_EXPAND_MODEL" --writer-slot "$DARKROOM_EXPAND_SLOT" \
+        --writer-port "$(( PORT_BASE_SERVER + DARKROOM_EXPAND_SLOT ))" "$@"
 }
 
 # docs: the gallery of examples and results (docs/build.py, #53) — built from

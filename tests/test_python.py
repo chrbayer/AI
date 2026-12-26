@@ -3054,6 +3054,45 @@ class ImageApi(unittest.TestCase):
                 with mock.patch.object(images.requests, "get", return_value=Stats(*argv)):
                     self.assertEqual(images.writes_text(), can)
 
+    def test_an_ambience_is_put_into_english(self):
+        import argparse
+        import tempfile
+        from unittest import mock
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            pass
+        import storyboard
+        for text, english in (("steady surf and wind on a wide beach, distant gulls", True), ("Meeresrauschen, Möwen", False),
+                              ("leiser Wind in einem Wald", False), ("Regen", False), ("Wind und Wellen", False)):
+            self.assertEqual(storyboard.is_english(text), english, text)
+        asked = []
+
+        class Answer:
+            @staticmethod
+            def json():
+                return {"choices": [{"message": {"content": "Birdsong, light wind."}}]}
+
+        def post(url, **kw):
+            asked.append(kw["json"]["messages"][1]["content"])
+            return Answer
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as said:
+            b = storyboard.Board.__new__(storyboard.Board)
+            b.dir, b.a = Path(tmp), argparse.Namespace(llmctl="llmctl", writer="m", writer_slot=4, writer_port=1)
+            with mock.patch.object(storyboard.requests, "post", post), mock.patch.object(storyboard.subprocess, "run") as run:
+                b.start_writer = lambda: True
+                self.assertEqual([b.english("Vogelgezwitscher") for _ in range(2)], ["Birdsong, light wind."] * 2)
+                self.assertEqual(asked, ["Vogelgezwitscher"])                 # once; then as kept
+                self.assertEqual(run.call_args[0][0], ["llmctl", "stop", "4"])  # started for it: stopped again
+                run.reset_mock()
+                b.start_writer = lambda: False                                  # it ran already: left alone
+                b.english("Regen")
+                run.assert_not_called()
+            b.a.llmctl = None
+            del b.start_writer
+            self.assertEqual(b.english("Donner"), "Donner")
+        self.assertIn("not put into English", said.getvalue())
+
     @unittest.skipIf(shutil.which("ffmpeg") is None, "needs ffmpeg")
     def test_the_storyboards_ambience(self):
         import subprocess
@@ -3074,7 +3113,7 @@ class ImageApi(unittest.TestCase):
             video = Path(tmp) / "v.mp4"
             subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=24:d=5", str(video)], check=True)
             b = storyboard.Board.__new__(storyboard.Board)
-            b.plan, b.dir, b.workflows, b.comfy = {"ambience": "surf"}, Path(tmp), API, Comfy()
+            b.plan, b.dir, b.workflows, b.comfy = {"ambience": "surf on a beach"}, Path(tmp), API, Comfy()
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertTrue(b.ambience(video).is_file())
         self.assertEqual(len(graphs), 3)
@@ -3082,7 +3121,7 @@ class ImageApi(unittest.TestCase):
             values = {n["_meta"]["title"]: n["inputs"].get("value") for n in g.values()}
             self.assertIs(values["Boolean (Enable_Reprompt)"], False)       # ComfyUI#18414
             self.assertGreaterEqual(values["Float (Duration)"], 5 + 1.5)    # its last 1.5 s are silent
-            self.assertIn("surf", values.values())
+            self.assertIn("surf on a beach", values.values())
 
     def test_a_size_that_is_no_size_is_refused(self):
         with self.assertRaises(images.Refused):

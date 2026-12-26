@@ -32,7 +32,7 @@ The plan (JSON):
      "object": "the pale spiral seashell",     optional: SAM 3's prompt for it
      "size": "1280x704", "seed": 1,            optional
      "pull": 0.5,                              optional: Stärke Zielbild, all clips
-     "ambience": "steady surf and wind ...",   optional: one soundtrack for it all, in English
+     "ambience": "steady surf and wind ...",   optional: one soundtrack for it all, in any language
      "soundtrack": "song.mp3",                 optional: a song under it instead
      "soundtrack_start": 12.5,                 (where in the song it begins)
      "smooth_joins": true,                     the default: see smooth_joins
@@ -79,7 +79,10 @@ import base64
 import hashlib
 import json
 import math
+import re
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -160,7 +163,6 @@ def smooth_joins(src, dst, joins, dissolves=(), tone=24, blend=3):
     dissolves: [(cut, n)] — at a planned cut, instead of switching, the last n
     frames before it and the first n after it are cross-dissolved (eased), so the
     video is n frames shorter there. Frame numbers are the source's."""
-    import subprocess
     import numpy as np
     w, h = (int(v) for v in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
                                             "stream=width,height", "-of", "csv=p=0", str(src)],
@@ -229,6 +231,23 @@ def digest(*parts):
     for p in parts:
         h.update(Path(p).read_bytes() if isinstance(p, Path) else json.dumps(p, sort_keys=True).encode())
     return h.hexdigest()[:16]
+
+
+# Stable Audio reads English only. A text is taken for English when it has one of
+# these words and none of the German signs; a doubtful one goes to the model too,
+# which gives an English one back as it is.
+ENGLISH = {"the", "a", "of", "and", "with", "on", "over", "from", "near"}
+GERMAN = {"und", "mit", "der", "die", "das", "dem", "den", "ein", "eine", "einem", "einer", "im", "am", "auf", "von", "vom", "bei"}
+WRITER_SYSTEM = (
+    "You translate a description of background sounds for a sound generator that reads English only. Answer with the "
+    "English description alone, one or two short sentences. Keep every sound it names, name the most distinct ones first "
+    "and plainly ('birdsong', 'seagulls crying'), add no sound of your own. If it is English already, answer with it unchanged.")
+WRITER_NEEDS_GIB = 32                # gemma-moe at Q8 with its mmproj
+
+
+def is_english(text):
+    words = set(re.findall(r"[^\W\d_]+", text.lower()))
+    return text.isascii() and bool(words & ENGLISH) and not words & GERMAN
 
 
 class Board:
@@ -565,6 +584,72 @@ class Board:
             return json.loads(f.read_text())["frames"]
         return [clip_frames(float(c.get("seconds", 5))) for c in self.plan["clips"]]
 
+    def english(self, text):
+        """The ambience in English, kept beside the takes: the same text stays the
+        same. By the language model Darkroom uses, started for it when it does not
+        run and stopped again; without it the text goes on as written, with a note."""
+        if is_english(text):
+            return text
+        store = self.dir / "ambience_english.json"
+        known = json.loads(store.read_text()) if store.is_file() else {}
+        if known.get("from") == text:
+            return known["text"]
+        started = False
+        try:
+            started = self.start_writer()
+            r = requests.post(f"http://127.0.0.1:{self.a.writer_port}/v1/chat/completions", timeout=120, json={
+                "messages": [{"role": "system", "content": WRITER_SYSTEM}, {"role": "user", "content": text}],
+                "max_tokens": 160, "temperature": 0})
+            out = r.json()["choices"][0]["message"]["content"].strip().strip('"„“”').strip()
+            if not out:
+                raise RuntimeError("it wrote nothing")
+        except (RuntimeError, OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as e:
+            print(f"  ambience: not put into English ({e}) — write it in English, the sound model reads nothing else")
+            return text
+        finally:
+            if started:
+                subprocess.run([self.a.llmctl, "stop", str(self.a.writer_slot)], capture_output=True)
+        store.write_text(json.dumps({"from": text, "text": out}, ensure_ascii=False) + "\n")
+        print(f"  ambience in English: {out}")
+        return out
+
+    def start_writer(self):
+        """The language model up on its slot; whether it was started for this."""
+        a = self.a
+        if not getattr(a, "llmctl", None) or not a.writer_slot:
+            raise RuntimeError("no language model set up")
+
+        def running():
+            try:
+                d = requests.get(f"http://127.0.0.1:{a.writer_port}/v1/models", timeout=3).json()
+            except (requests.RequestException, ValueError):
+                return None
+            return a.writer in {m.get(k) for m in d.get("data", []) + d.get("models", []) for k in ("id", "name")}
+        state = running()
+        if state is False:
+            raise RuntimeError(f"another model runs on slot {a.writer_slot}")
+        if state:
+            return False
+        try:                                     # LTX's models are done with: room for this one
+            requests.post(f"{self.comfy.url}/free", json={"unload_models": True, "free_memory": True}, timeout=30)
+            time.sleep(3)
+        except (requests.RequestException, AttributeError):
+            pass
+        free = next((int(line.split()[1]) / 1048576 for line in Path("/proc/meminfo").read_text().splitlines()
+                     if line.startswith("MemAvailable:")), WRITER_NEEDS_GIB)
+        if free < WRITER_NEEDS_GIB:
+            raise RuntimeError(f"{a.writer} needs about {WRITER_NEEDS_GIB} GiB, {free:.0f} are free")
+        r = subprocess.run([a.llmctl, "start", a.writer, str(a.writer_slot), "--mmproj", "--no-reasoning"],
+                           capture_output=True, text=True, timeout=300)
+        if r.returncode:
+            raise RuntimeError(" ".join((r.stdout + r.stderr).split())[-200:])
+        for _ in range(240):
+            if running():
+                return True
+            time.sleep(1)
+        subprocess.run([a.llmctl, "stop", str(a.writer_slot)], capture_output=True)
+        raise RuntimeError(f"{a.writer} did not come up")
+
     def ambience(self, video):
         """One soundtrack for the whole video instead of LTX's, which it makes clip by
         clip: each clip a soundscape of its own, so the sound jumps at every join
@@ -572,24 +657,24 @@ class Board:
         wind). Stable Audio 3 (SFX) makes "ambience" as long as the video, three
         takes, the most even one (the least spread of loudness from second to
         second) goes under the picture, which is copied as it is. The model gets
-        the text as written and reads English only: birds asked for in German were
-        in none of six takes, in English in all six."""
-        import subprocess
+        the text as english() gives it, for it reads English only: birds asked for
+        in German were in none of six takes, in English in all six."""
         import numpy as np
         comfy = self.need_comfy()
         length = float(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
                                        "stream=duration", "-of", "csv=p=0", str(video)],
                                       capture_output=True, text=True, check=True).stdout)
+        text = self.english(self.plan["ambience"])
         takes = []
         for seed in (1, 2, 3):
             take = self.dir / f"ambience_{seed}.flac"
-            key = digest(self.plan["ambience"], seed, round(length, 2))
+            key = digest(text, seed, round(length, 2))
             if not self.fresh(take, key):
                 g = json.loads((self.workflows / AMBIENCE).read_text())
                 for n in g.values():
                     t = n.get("_meta", {}).get("title", "")
                     if t.startswith("User: short description"):
-                        n["inputs"]["value"] = self.plan["ambience"]
+                        n["inputs"]["value"] = text
                     if n["class_type"] == "CustomCombo":
                         n["inputs"].update(choice="SFX", index=2)
                     if "Enable_Reprompt" in t:            # fails in ComfyUI with --disable-async-offload (#18414)
@@ -617,7 +702,6 @@ class Board:
         as it is, for --redo-clip): its joins smoothed (smooth_joins) and its
         sound — the "soundtrack" (a song: a scene that runs through it), else the
         "ambience", else LTX's own."""
-        import subprocess
         out = video.with_name(video.stem + "_final.mp4")
         picture = video
         layout = json.loads(Path(str(video) + ".layout.json").read_text()) if Path(str(video) + ".layout.json").is_file() \
@@ -676,7 +760,6 @@ class Board:
         video's own last frame before it (or, at a cut, on its picture) and runs
         to its keyframe, as in the chain; everything else is copied as it is."""
         import shutil
-        import subprocess
         comfy = self.need_comfy()
         video = self.video()
         clips = self.plan["clips"]
@@ -780,7 +863,6 @@ class Board:
         """Every half second a frame to the vision model: two people where there is
         one, or anyone half transparent — LTX's way of moving someone it does not
         walk (a dissolve), which the motion measurement does not see."""
-        import subprocess
         frames = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf", f"select='not(mod(n\\,{FPS // 2}))',scale=640:-2",
                                  "-vsync", "0", "-f", "image2pipe", "-c:v", "mjpeg", "-"],
                                 capture_output=True, check=True).stdout
@@ -823,6 +905,10 @@ def main():
     # llmctl passes these: the ComfyUI slot and the API workflows.
     ap.add_argument("--url", default="", help=argparse.SUPPRESS)
     ap.add_argument("--workflows", required=True, help=argparse.SUPPRESS)
+    ap.add_argument("--llmctl", help=argparse.SUPPRESS)
+    ap.add_argument("--writer", help=argparse.SUPPRESS)              # the language model for english()
+    ap.add_argument("--writer-slot", type=int, default=0, help=argparse.SUPPRESS)
+    ap.add_argument("--writer-port", type=int, default=0, help=argparse.SUPPRESS)
     ap.add_argument("--vision", help="an OpenAI base URL of a model that sees pictures, for the check")
     ap.add_argument("--render", action="store_true", help="render the clips (else: keyframes, sheet, check only)")
     ap.add_argument("--redo-clip", type=int, metavar="N", help="render clip N alone again and splice it into the video")
