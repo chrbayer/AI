@@ -2573,6 +2573,15 @@ jobs. The piece is cut to the clip and faded out, a loop goes round as often as
 needed; the result is an entry of its own, and *Other music* starts from the
 clip as it was.
 
+**Sliders.** *Sliders* (*Regler*) under the source picture and in a picture's
+viewer sets brightness, contrast, saturation and warmth, each from −100 to 100,
+without a model and with ComfyUI off. The page shows it live on a picture of at
+most 1200 px; the server does the same sums on the picture in full
+(`tone_tables()`; `toned()` in the page — the two differ by 0.3 of 255 on
+average) and makes an entry of its own. Brightness bends the curve and contrast
+steepens its middle, so black and white stay. *Sliders* on such an entry starts
+again from its original with its values.
+
 **Longer clips, own files.** *Continue* (*Fortsetzen*) in a clip's viewer takes
 its last picture as the start of the next one (`/jobs/<id>/last`), for
 *Animate* or any other action. *Join* (*Anhängen*) puts 2 to 20 clips one after
@@ -2858,7 +2867,8 @@ starred ones and those still waiting or running; *Archive · n* (*Archiv*)
 below it opens all of them as a grid by month, searched on the server — words
 in the wish, the action's or the model's name — and filtered by time (today,
 7 or 30 days, this year, a period), by action (chips with their counts under
-the other filters), pictures or videos, favourites and failures, 60 at a time.
+the other filters), pictures, videos or music, favourites and failures, 60 at a
+time.
 It says what the whole archive takes on disk. The server reads a job.json
 again only when it changed and counts a job's size once, so a long archive
 stays quick.
@@ -2937,7 +2947,7 @@ too, and the notice came every time.
 (*Edit*, *Paint over*, *Erase*, *Expand*, *Copy pose*, *Redesign*,
 *As artwork*), *Variants* (*Varianten*) 1–3 makes as many jobs, each with a seed of
 its own and a card of its own (marked 1/3, 2/3 …; in the viewer ‹ › go
-from one to the next, and *Keep* keeps the one shown and deletes the others): the same sunset on the beach came out once
+from one to the next, and *Keep* keeps the one shown and puts the others in the trash): the same sunset on the beach came out once
 with the sun hidden, once with it on the horizon and its glitter on the
 sand, 21 and 17 s. A waiting or running job has *Cancel* (*Abbrechen*): one that waits
 is crossed out, one that runs has ComfyUI's workflow interrupted — it

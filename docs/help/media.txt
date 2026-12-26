@@ -1,3 +1,5 @@
+adjust_input-548fc889085e.jpg
+adjust_result-d56dc58cbe83.jpg
 animate_input-745c3a94b3a5.jpg
 animate_result-1decac664e8f.mp4
 art_input-095f640b3379.jpg
@@ -24,6 +26,8 @@ expand_red_long-9a1abb88efd7.jpg
 expand_red_short-39b9b87d9189.jpg
 expand_result-9ef44024bc8b.jpg
 expand_room-121c0645d973.jpg
+glass_input-fa72effeb4d2.jpg
+glass_result-bb799e5ea07d.jpg
 music_film-fb1577766ba4.mp3
 music_rain-af122b111863.mp3
 music_song-234d969ec006.mp3
@@ -46,6 +50,8 @@ restyle_input-f65b3066e257.jpg
 restyle_result-3ccb06b62dd6.jpg
 shadow_input-ed2ba151f630.jpg
 shadow_result-e5ee0548eb51.jpg
+sharpen_input-2aeb8cf6d915.jpg
+sharpen_result-24f0d7cff46c.jpg
 sing_result-a9bc67e00a5b.mp4
 talk_input-208273e50bc0.jpg
 talk_result-f91a23fc350b.mp4

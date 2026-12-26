@@ -252,6 +252,10 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 #pMode button { color: #fff; }
 #pMode button[aria-pressed="true"], .found .seg button[aria-pressed="true"] { background: #fff; color: #111; }
 .paint canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; opacity: .5; }
+.tones { display: grid; grid-template-columns: auto 1fr 40px; gap: 2px 12px; align-items: center; padding: 8px 16px 0; width: 100%; max-width: 640px; margin: 0 auto; font-size: 14px; }
+.tones input { width: 100%; height: 36px; accent-color: var(--accent); }
+.tones output { text-align: right; font-variant-numeric: tabular-nums; color: #bbb; }
+#tCanvas { max-width: 100%; max-height: calc(100dvh - 320px); display: block; }
 .crop { position: relative; }
 .crop img { max-height: calc(100dvh - 250px); }
 .crop .kbox { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); touch-action: none; cursor: move; }
@@ -458,6 +462,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
       <img id="sourceImg" alt="Ausgangsbild">
       <div class="batch hidden" id="batchThumbs"></div>
       <div class="row"><span id="sourceInfo"></span><span><button class="link" id="sourceCrop" type="button">Zuschneiden · Drehen</button>
+        <button class="link" id="sourceTone" type="button">Regler</button>
         <button class="link" id="sourceClear" type="button" style="margin-left:14px">Anderes Bild</button></span></div>
     </div>
   </section>
@@ -698,6 +703,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
     <button type="button" id="vCheck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4M11 9v4"/></svg>Fehler suchen</button>
     <button type="button" class="primary hidden" id="vRepair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Reparieren</button>
     <button type="button" id="vMore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Weiter bearbeiten</button>
+    <button type="button" class="hidden" id="vTone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Regler</button>
     <button type="button" class="hidden" id="vSing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg>Foto singt es</button>
     <button type="button" class="hidden" id="vScore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg><span></span></button>
     <button type="button" class="hidden" id="vGoOn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5v14l9-7zM18 5v14"/></svg>Fortsetzen</button>
@@ -721,6 +727,20 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   </div>
 </div>
 
+<div class="layer" id="toner" aria-label="Regler" role="dialog" aria-modal="true">
+  <div class="top"><b>Helligkeit, Kontrast, Farbe</b><button type="button" id="tCancel">Abbrechen</button></div>
+  <div class="stage" id="tStage"><canvas id="tCanvas" role="img" aria-label="Vorschau"></canvas></div>
+  <div class="tones" id="tSliders">
+    <label for="tLight">Helligkeit</label><input type="range" id="tLight" data-k="light" min="-100" max="100" value="0"><output for="tLight">0</output>
+    <label for="tContrast">Kontrast</label><input type="range" id="tContrast" data-k="contrast" min="-100" max="100" value="0"><output for="tContrast">0</output>
+    <label for="tColour">Sättigung</label><input type="range" id="tColour" data-k="colour" min="-100" max="100" value="0"><output for="tColour">0</output>
+    <label for="tWarmth">Wärme</label><input type="range" id="tWarmth" data-k="warmth" min="-100" max="100" value="0"><output for="tWarmth">0</output></div>
+  <div class="bar">
+    <button type="button" id="tReset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9a8 8 0 1 1 2 7"/><path d="M4 4v5h5"/></svg>Zurücksetzen</button>
+    <button type="button" id="tBefore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Vorher (halten)</button>
+    <button type="button" class="primary" id="tDone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 5 5L20 7"/></svg>Übernehmen</button>
+  </div>
+</div>
 <div class="layer" id="cropper" aria-label="Zuschneiden und drehen" role="dialog" aria-modal="true">
   <div class="top"><b>Zuschneiden und drehen</b><button type="button" id="kCancel">Abbrechen</button></div>
   <div class="stage" id="kStage"><div class="crop" id="kWrap"><img id="kImg" alt=""><div class="kbox" id="kBox">
@@ -892,6 +912,8 @@ const EN = {
   "{n} · {size} · nach {days} Tagen endgültig gelöscht": "{n} · {size} · deleted for good after {days} days", "{n} als Favorit": "{n} made favourites", "{n} kein Favorit mehr": "{n} no longer favourites",
   "{n} wiederhergestellt": "{n} restored", "{n} endgültig gelöscht": "{n} deleted for good", "{n} laufen gerade und bleiben.": "{n} are running and stay.", "Davon lässt sich nichts sichern.": "There is nothing to save among them.",
   "Abspielen": "Play", "Anhalten": "Pause",
+  "Regler": "Sliders", "Helligkeit, Kontrast, Farbe": "Brightness, contrast, colour", "Helligkeit": "Brightness", "Kontrast": "Contrast", "Sättigung": "Saturation", "Wärme": "Warmth",
+  "Zurücksetzen": "Reset", "Vorher (halten)": "Before (hold)", "Übernehmen": "Apply", "Vorschau": "Preview",
   "Flüssiger": "Smoother", "Fortschritt": "Progress", "Modelle werden geladen …": "Loading the models …", "Wird fertiggestellt …": "Finishing …",
   "ComfyUI ist noch mit etwas anderem beschäftigt.": "ComfyUI is still busy with something else.", "{p} % · {t}": "{p} % · {t}",
   "Fortsetzen": "Continue", "Aneinanderhängen": "Join", "Anhängen": "Join", "＋ Eigene Datei": "＋ Own file", "＋ Eigenes Video": "＋ Own video", "＋ Eigenes Video oder Musik hochladen": "＋ Upload a video or music of your own",
@@ -1284,7 +1306,7 @@ function renderEdit() {
   if (S.mask) $("maskThumb").src = S.mask.preview;
   show("textWrap", !!a.text);
   $("textLabel").textContent = a.text_label || "";
-  $("actionHelp").href = "/darkroom/help?lang=" + LANG + "#" + a.id;
+  $("actionHelp").href = "/darkroom/help?lang=" + LANG + "#" + (a.steps ? "recipes" : a.id);
   $("text").placeholder = a.text_placeholder || "";
   const secs = typical({ action: a.id, model_label: a.models && m ? m.label : null, quality: S.quality,
                          seconds: a.audio ? (S.voice ? Math.max(1, Math.ceil(S.voice.seconds)) : a.song ? S.songSeconds : 5) : S.seconds,
@@ -1726,7 +1748,7 @@ function showBatch(list) {
   setSource(list[0]); S.batch = list;
   const box = $("batchThumbs"); box.innerHTML = "";
   for (const p of list) { const im = document.createElement("img"); im.src = p.url; im.alt = ""; box.appendChild(im); }
-  show("batchThumbs", true); show("sourceImg", false); show("sourceCrop", false);
+  show("batchThumbs", true); show("sourceImg", false); show("sourceCrop", false); show("sourceTone", false);
   $("sourceInfo").textContent = t("{n} Fotos – die Aktion läuft für jedes", { n: list.length });
   renderEdit();
 }
@@ -1734,7 +1756,7 @@ function showBatch(list) {
 function setSource(src) {
   if (S.source && S.source.blob) URL.revokeObjectURL(S.source.url);
   for (const p of S.batch || []) if (p !== S.source && p.blob) URL.revokeObjectURL(p.url);
-  S.batch = null; show("batchThumbs", false); show("sourceImg", true); show("sourceCrop", true);
+  S.batch = null; show("batchThumbs", false); show("sourceImg", true); show("sourceCrop", true); show("sourceTone", true);
   S.source = src; S.mask = null; P.strokes = []; P.base = null;
   show("pick", !src); show("source", !!src);
   if (src) {
@@ -2165,6 +2187,65 @@ async function openCropper() {
   showCrop(true);
   $("cropper").classList.add("on"); document.body.style.overflow = "hidden";
 }
+// ── sliders: light and colour, shown at once ─────────────
+// The same sums as tone_tables() and adjust_job() in darkroom_server.py, which
+// does them on the picture in full: change both.
+const TONE = { px: null, from: null, again: "", raf: 0 };
+function toned(px, v) {
+  const out = new Uint8ClampedArray(px.length), tables = [0.2, 0, -0.2].map((tint) => {
+    const t = new Uint8Array(256), c = v.contrast / 100;
+    for (let i = 0; i < 256; i++) {
+      let x = Math.min(1, i / 255 * (1 + tint * v.warmth / 100)) ** (2 ** (-v.light / 100));
+      x = c > 0 ? x + c * (3 * x * x - 2 * x ** 3 - x) : x + c * 0.6 * (x - 0.5);
+      t[i] = Math.floor(255 * x + 0.5);
+    }
+    return t;
+  });
+  const k = 1 + v.colour / 100, [R, G, B] = tables;
+  for (let i = 0; i < px.length; i += 4) {
+    const r = R[px[i]], g = G[px[i + 1]], b = B[px[i + 2]], grey = (299 * r + 587 * g + 114 * b) / 1000;
+    out[i] = grey + (r - grey) * k; out[i + 1] = grey + (g - grey) * k; out[i + 2] = grey + (b - grey) * k; out[i + 3] = px[i + 3];
+  }
+  return out;
+}
+function toneValues() { return Object.fromEntries([...$("tSliders").querySelectorAll("input")].map((i) => [i.dataset.k, Number(i.value)])); }
+function drawTone(plain) {
+  cancelAnimationFrame(TONE.raf);
+  TONE.raf = requestAnimationFrame(() => {
+    if (!TONE.px) return;
+    const v = toneValues(), c = $("tCanvas");
+    c.getContext("2d").putImageData(plain ? TONE.px : new ImageData(toned(TONE.px.data, v), c.width, c.height), 0, 0);
+    for (const i of $("tSliders").querySelectorAll("input")) i.nextElementSibling.textContent = (i.value > 0 ? "+" : "") + i.value;
+    $("tDone").disabled = !Object.values(v).some(Boolean);
+  });
+}
+// src: a source picture; again: an earlier result of the sliders, set anew from its own beginning
+async function openToner(src, again) {
+  const img = new Image(); img.crossOrigin = "anonymous";
+  try { await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = again ? `${API}/jobs/${again.id}/input` : src.url; }); }
+  catch (e) { toast(t("Das Bild lässt sich nicht öffnen.")); return; }
+  const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight)), c = $("tCanvas");
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext("2d", { willReadFrequently: true }); g.clearRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  TONE.px = g.getImageData(0, 0, c.width, c.height); TONE.from = src; TONE.again = again ? again.id : "";
+  for (const i of $("tSliders").querySelectorAll("input")) i.value = again ? again.adjust[i.dataset.k] || 0 : 0;
+  drawTone(); $("toner").classList.add("on"); document.body.style.overflow = "hidden";
+}
+function closeToner() { $("toner").classList.remove("on"); TONE.px = null; if (!S.viewing) document.body.style.overflow = ""; }
+async function makeTone() {
+  const fd = new FormData(); fd.append("action", "adjust");
+  if (TONE.again) fd.append("again", TONE.again); else appendPicture(fd, TONE.from, "image", "from");
+  for (const [k, v] of Object.entries(toneValues())) fd.append(k, v);
+  $("tDone").disabled = true;
+  try {
+    const [job] = await api("/jobs", { method: "POST", body: fd });
+    await refreshJobs(); closeToner(); if (S.viewing) closeViewer(); openViewer(job.id);
+  } catch (e) { toast(e.message, 4000); $("tDone").disabled = false; }
+}
+function toneText(v) {
+  return [["light", "Helligkeit"], ["contrast", "Kontrast"], ["colour", "Sättigung"], ["warmth", "Wärme"]]
+    .filter(([k]) => v[k]).map(([k, n]) => t(n) + " " + (v[k] > 0 ? "+" : "−") + Math.abs(v[k])).join(" · ");
+}
 function closeCropper() { $("cropper").classList.remove("on"); if (!S.viewing) document.body.style.overflow = ""; }
 
 function showCrop(reset) {
@@ -2567,15 +2648,16 @@ function openViewer(id, all) {
   show("vGoOn", done && !!job.video && S.actions.some((x) => x.id === "animate" && x.available !== false));
   show("vJoin", done && !!job.video);
   show("vSmooth", done && !!job.video && !job.smooth && S.smooth && job.seconds <= S.smoothMax);
-  $("vBar").classList.toggle("many", done && !!job.video);              // seven of them: two rows on a phone
   show("vAgain", job.action === "generate" || !!job.music && job.action === "music" || S.actions.some((x) => x.id === job.action));
   show("vSing", done && !!job.music && !!job.music.lyrics && S.actions.some((x) => x.id === "sing" && x.available !== false));
   show("vScore", done && !!(job.music || job.video));
   $("vScore").querySelector("span").textContent = t(job.music ? "Unter ein Video legen" : job.score ? "Andere Musik" : "Musik dazu");
   if (job.video || job.music) $("vMore").style.display = "none";        // a clip is no picture to edit on
   // Fehler suchen: for every picture a model made or changed — not a clip, not a check, not one cut out
-  const checkable = done && !job.video && !job.music && !job.png && job.action !== "check";
+  const checkable = done && !job.video && !job.music && !job.png && job.action !== "check" && job.action !== "adjust";
   const checked = done && job.action === "check";
+  show("vTone", done && !job.video && !job.music && !checked);
+  $("vBar").classList.toggle("many", done && !job.music && !checked);   // up to seven: two rows on a phone
   show("vCheck", checkable); show("vSave", !checked); show("vRepair", checked && job.artifacts && job.artifacts.length > 0);
   $("viewer").classList.toggle("checking", checked); show("vFound", checked);
   $("vDelete").disabled = job.state === "running";
@@ -2630,7 +2712,8 @@ function info(job) {
   if (job.music) return [clock(job.loop && job.loop.seconds ? Math.round(job.loop.seconds) : job.seconds), job.model_label, job.music.bpm && job.music.bpm + " BPM", elapsed(job)].filter(Boolean).join(" · ");
   if (job.video) parts.push(clock(job.seconds));
   if (job.model_label) parts.push(job.model_label);
-  if (!["score", "join", "own", "smooth"].includes(job.action) && (job.video || (!job.model_label && job.action !== "generate"))) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
+  if (job.adjust) parts.push(toneText(job.adjust));
+  if (!["score", "join", "own", "smooth", "adjust"].includes(job.action) && (job.video || (!job.model_label && job.action !== "generate"))) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
   if (job.uncensored) parts.push(t("unzensiert"));
   if (job.started && job.finished) parts.push(elapsed(job));
   if (job.action === "check") return (job.artifacts.length ? t("{n} Stelle(n) gefunden – abwählen, was gesund ist", { n: job.artifacts.length })
@@ -3477,6 +3560,18 @@ $("maskBtn").onclick = openPainter;
 $("actionOther").onclick = () => { showActions(true); $("actions").querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); };
 $("maskOff").onclick = () => { S.mask = null; P.strokes = []; P.base = null; renderEdit(); };
 $("sourceCrop").onclick = openCropper;
+$("sourceTone").onclick = () => { if (S.source) openToner(S.source); };
+$("vTone").onclick = () => {
+  const job = jobById(S.viewing.id);
+  if (job.adjust) openToner(null, job); else openToner({ from: job.id, url: `${API}/jobs/${job.id}/result` });
+};
+$("tCancel").onclick = closeToner; $("tDone").onclick = makeTone;
+$("tSliders").oninput = () => drawTone();
+$("tSliders").ondblclick = (e) => { if (e.target.matches("input, label")) { const i = e.target.control || e.target; i.value = 0; drawTone(); } };
+$("tReset").onclick = () => { for (const i of $("tSliders").querySelectorAll("input")) i.value = 0; drawTone(); };
+$("tBefore").onpointerdown = () => drawTone(true); $("tBefore").onkeydown = (e) => { if (e.key === " " || e.key === "Enter") drawTone(true); };
+for (const e of ["pointerup", "pointerleave", "pointercancel", "keyup", "blur"]) $("tBefore").addEventListener(e, () => drawTone());
+$("tBefore").oncontextmenu = (e) => e.preventDefault();
 $("kAngle").oninput = () => setAngle(Number($("kAngle").value), true);
 $("kAngle").onchange = commitAngle;
 $("kAngleReset").onclick = () => { setAngle(0, false); commitAngle(); };
@@ -3558,7 +3653,7 @@ function stepViewer(d) {
 }
 window.addEventListener("keydown", (e) => {
   if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !S.viewing || S.score || e.target.closest?.("input, textarea")
-      || document.querySelector("#painter.on, #cropper.on, .sheet.on")) return;
+      || document.querySelector("#painter.on, #cropper.on, #toner.on, .sheet.on")) return;
   e.preventDefault(); stepViewer(e.key === "ArrowLeft" ? -1 : 1);
 });
 window.addEventListener("hashchange", openFromHash);
@@ -3567,7 +3662,7 @@ window.addEventListener("hashchange", openFromHash);
 // leaving the page: while anything is open the page stands one step further in
 // the browser's history; closed by its own button, that step is taken back.
 const CLOSERS = [["scoreSheet", closeScore], ["joinSheet", closeJoin], ["saveSheet", closeSave], ["tplSheet", closeTemplates], ["sheet", closeSheet],
-                 ["painter", closePainter], ["cropper", closeCropper], ["viewer", closeViewer], ["archive", closeArchive]];
+                 ["painter", closePainter], ["cropper", closeCropper], ["toner", closeToner], ["viewer", closeViewer], ["archive", closeArchive]];
 function closeTop() {
   const top = CLOSERS.find(([id]) => $(id).classList.contains("on"));
   if (top) top[1]();

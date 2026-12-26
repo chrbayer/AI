@@ -560,10 +560,10 @@
           "id": "start",
           "title": "First steps",
           "public": true,
-          "text": "1. **Open the page** — on the phone, best added to the home screen (iPhone: Share → *Add to Home Screen*), then it opens like an app. *DE/EN* at the top switches the language, *?* opens this help, the small number beside the name is the llmctl version.\n2. **Start ComfyUI** with the button at the top if it is off (about half a minute). It needs 25–30 GB, for video over 40 GB: with a large language model running beside it the page asks first and starts only on *Start anyway*. The status at the top stops it again and frees the memory; after 15 minutes without a job it lets its models go by itself.\n3. **Pick a photo** from the gallery or take one (*Crop · Turn* cuts it to size, turns it and straightens it), tap an action, write what it asks for. *Fast* or *Thorough* chooses between a quick model and a slower, better one; the page says how long it takes. The first job after a pause takes longer while the model loads.\n4. **Go.** The job runs on the server: the screen can be locked, the page closed — the result waits in the history, and with *Notify me when done* the phone says so.\n5. **Look at it**: drag the slider for before and after, two fingers to zoom. *Save* hands it to the phone's share sheet (into Photos), *Edit further* takes it on as the next source picture, *Delete* removes it.\n\n*Uncensored* (a switch below the actions) takes the variant without a content filter where a model has one, and greys out the models without.",
+          "text": "1. **Open the page** — on the phone, best added to the home screen (iPhone: Share → *Add to Home Screen*), then it opens like an app. *DE/EN* at the top switches the language, *?* opens this help, the small number beside the name is the llmctl version.\n2. **Start ComfyUI** with the button at the top if it is off (about half a minute). It needs 25–30 GB, for video over 40 GB: with a large language model running beside it the page asks first and starts only on *Start anyway*. The status at the top stops it again and frees the memory; after 15 minutes without a job it lets its models go by itself.\n3. **Pick a photo** from the gallery or take one (*Crop · Turn* cuts it to size, turns it and straightens it), tap an action, write what it asks for. Once chosen, the action stands alone with its settings below it; *Other action* opens the whole list again. *Fast* or *Thorough* chooses between a quick model and a slower, better one; the page says how long it takes. The first job after a pause takes longer while the model loads.\n4. **Go.** The job runs on the server: the screen can be locked, the page closed — the result waits in the history, and with *Notify me when done* the phone says so. A bar shows how far it is, with a percentage and the step (*Step 3 of 8*). It counts steps, not time: while the models load it stands at 0, and after the last step the result is still being finished.\n5. **Look at it**: drag the slider for before and after, two fingers to zoom. *Save* hands it to the phone's share sheet (into Photos), *Edit further* takes it on as the next source picture, *Delete* puts it in the trash for 30 days ([Archive and trash](#archive)).\n\n*Uncensored* (a switch below the actions) takes the variant without a content filter where a model has one, and greys out the models without.",
           "de": {
             "title": "Erste Schritte",
-            "text": "1. **Die Seite öffnen** — auf dem Handy am besten zum Home-Bildschirm hinzugefügt (iPhone: Teilen → *Zum Home-Bildschirm*), dann öffnet sie sich wie eine App. *DE/EN* oben wechselt die Sprache, *?* öffnet diese Hilfe, die kleine Zahl neben dem Namen ist die llmctl-Version.\n2. **ComfyUI starten** mit dem Knopf oben, wenn es aus ist (etwa eine halbe Minute). Es braucht 25–30 GB, für Videos über 40 GB: läuft daneben ein großes Sprachmodell, fragt die Seite erst und startet nur mit *Trotzdem starten*. Über die Anzeige oben stoppt man es wieder und gibt den Speicher frei; nach 15 Minuten ohne Auftrag lässt es seine Modelle von selbst los.\n3. **Ein Foto wählen** aus der Galerie oder aufnehmen (*Zuschneiden · Drehen* schneidet es zu, dreht es und richtet es gerade), eine Aktion antippen, schreiben, was sie fragt. *Schnell* oder *Gründlich* wählt zwischen einem flinken und einem langsameren, besseren Modell; die Seite sagt, wie lange es dauert. Der erste Auftrag nach einer Pause dauert länger, weil das Modell lädt.\n4. **Los.** Der Auftrag läuft auf dem Server: Bildschirm sperren, Seite schließen geht — das Ergebnis wartet im Verlauf, und mit *Benachrichtigen, wenn fertig* meldet sich das Handy.\n5. **Ansehen**: den Regler ziehen für vorher und nachher, zwei Finger zum Zoomen. *Sichern* gibt es ans Teilen-Menü des Handys (in die Fotos), *Weiter bearbeiten* nimmt es als nächstes Ausgangsbild, *Löschen* entfernt es.\n\n*Unzensiert* (ein Schalter unter den Aktionen) nimmt bei Modellen, die eine haben, die Variante ohne Inhaltsfilter und graut die anderen aus."
+            "text": "1. **Die Seite öffnen** — auf dem Handy am besten zum Home-Bildschirm hinzugefügt (iPhone: Teilen → *Zum Home-Bildschirm*), dann öffnet sie sich wie eine App. *DE/EN* oben wechselt die Sprache, *?* öffnet diese Hilfe, die kleine Zahl neben dem Namen ist die llmctl-Version.\n2. **ComfyUI starten** mit dem Knopf oben, wenn es aus ist (etwa eine halbe Minute). Es braucht 25–30 GB, für Videos über 40 GB: läuft daneben ein großes Sprachmodell, fragt die Seite erst und startet nur mit *Trotzdem starten*. Über die Anzeige oben stoppt man es wieder und gibt den Speicher frei; nach 15 Minuten ohne Auftrag lässt es seine Modelle von selbst los.\n3. **Ein Foto wählen** aus der Galerie oder aufnehmen (*Zuschneiden · Drehen* schneidet es zu, dreht es und richtet es gerade), eine Aktion antippen, schreiben, was sie fragt. Danach steht die gewählte Aktion allein da, ihre Einstellungen darunter; *Andere Aktion* öffnet wieder die ganze Liste. *Schnell* oder *Gründlich* wählt zwischen einem flinken und einem langsameren, besseren Modell; die Seite sagt, wie lange es dauert. Der erste Auftrag nach einer Pause dauert länger, weil das Modell lädt.\n4. **Los.** Der Auftrag läuft auf dem Server: Bildschirm sperren, Seite schließen geht — das Ergebnis wartet im Verlauf, und mit *Benachrichtigen, wenn fertig* meldet sich das Handy. Ein Balken zeigt, wie weit er ist, mit Prozent und Schritt (*Schritt 3 von 8*). Er zählt Rechenschritte, nicht Zeit: Beim Laden der Modelle steht er bei 0, und nach dem letzten Schritt wird das Ergebnis noch fertiggestellt.\n5. **Ansehen**: den Regler ziehen für vorher und nachher, zwei Finger zum Zoomen. *Sichern* gibt es ans Teilen-Menü des Handys (in die Fotos), *Weiter bearbeiten* nimmt es als nächstes Ausgangsbild, *Löschen* legt es für 30 Tage in den Papierkorb ([Archiv und Papierkorb](#archive)).\n\n*Unzensiert* (ein Schalter unter den Aktionen) nimmt bei Modellen, die eine haben, die Variante ohne Inhaltsfilter und graut die anderen aus."
           },
           "media": []
         },
@@ -622,6 +622,30 @@
           ]
         },
         {
+          "id": "sharpen",
+          "title": "Sharpen",
+          "public": true,
+          "text": "For a photo that is shaken, blurred by movement or noisy from dim light: Qwen-Image Edit, about 75 s. This picture of a cat was blurred and made noisy on purpose; fur, plant and lamp came back clear, and nothing was added. What the blur has swallowed entirely the model has to guess: compare with *before*, and with *Variants* keep the best. Larger as well: the recipe *Rescue a blurred photo*.",
+          "de": {
+            "title": "Scharf machen",
+            "text": "Für ein Foto, das verwackelt, durch Bewegung verwischt oder bei wenig Licht verrauscht ist: Qwen-Image Edit, etwa 75 s. Dieses Bild einer Katze wurde absichtlich verwischt und verrauscht; Fell, Pflanze und Lampe kamen klar zurück, nichts kam dazu. Was die Unschärfe ganz verschluckt hat, muss das Modell raten: mit *vorher* vergleichen und mit *Varianten* den besten behalten. Auch größer: das Rezept *Verwackeltes Foto retten*."
+          },
+          "media": [
+            {
+              "file": "bench:darkroom/sharpen_input.jpg",
+              "caption": "Before",
+              "caption_de": "Vorher",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/sharpen_result.jpg",
+              "caption": "After",
+              "caption_de": "Nachher",
+              "public": true
+            }
+          ]
+        },
+        {
           "id": "brighten",
           "title": "Brighten",
           "public": true,
@@ -665,6 +689,30 @@
               "file": "bench:darkroom/shadow_result.jpg",
               "caption": "Shadows removed",
               "caption_de": "Schatten entfernt",
+              "public": true
+            }
+          ]
+        },
+        {
+          "id": "glass",
+          "title": "Remove reflections",
+          "public": true,
+          "text": "For a photo taken through a pane of glass — a zoo window, a shop, an aquarium, a train: what is mirrored in the glass goes, what lies behind it stays. Qwen-Image Edit, about 75 s. Here the dirt, the branches and the visitor mirrored in the pane are gone, the leopard is untouched; the hands with the phone and some of the lamps stayed. For a reflection that stays, mark it and use *Erase* or *Paint over*; with *Variants* keep the best.",
+          "de": {
+            "title": "Spiegelung entfernen",
+            "text": "Für ein Foto durch eine Glasscheibe – im Zoo, am Schaufenster, am Aquarium, im Zug: Was sich im Glas spiegelt, verschwindet, was dahinter liegt, bleibt. Qwen-Image Edit, etwa 75 s. Hier sind Schmutz, Äste und der gespiegelte Mensch weg, der Leopard ist unberührt; die Hände mit dem Handy und ein Teil der Lampen blieben. Eine Spiegelung, die bleibt, mit *Entfernen* oder *Übermalen* und einer Markierung nacharbeiten; mit *Varianten* den besten behalten."
+          },
+          "media": [
+            {
+              "file": "bench:darkroom/glass_input.jpg",
+              "caption": "Before",
+              "caption_de": "Vorher",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/glass_result.jpg",
+              "caption": "After",
+              "caption_de": "Nachher",
               "public": true
             }
           ]
@@ -718,6 +766,30 @@
           ]
         },
         {
+          "id": "adjust",
+          "title": "Sliders: brightness, contrast, colour",
+          "public": true,
+          "text": "Set by hand, seen at once, and done without a model: no detail is painted anew, and ComfyUI need not run. *Sliders* stands under the chosen source picture and beside every finished picture.\n\n- **Brightness** lifts or lowers the middle tones; black stays black, white stays white. **Contrast** sets light and dark further apart. **Saturation** goes from black and white (−100) to strong colours, **Warmth** from bluish to golden.\n- *Before (hold)* shows the picture as it was; a double tap on a slider sets it back to 0, *Reset* all of them.\n- *Apply* makes a new entry, the original stays. *Sliders* in that entry opens it with its values again and starts from the original, so nothing is lost by trying often.\n- For a photo taken in the dark, *Brighten* does more: sliders lift the noise as well.",
+          "de": {
+            "title": "Regler: Helligkeit, Kontrast, Farbe",
+            "text": "Von Hand eingestellt, sofort zu sehen und ohne Modell gerechnet: Kein Detail wird neu gemalt, und ComfyUI muss nicht laufen. *Regler* steht unter dem gewählten Ausgangsbild und bei jedem fertigen Bild.\n\n- **Helligkeit** hebt oder senkt die mittleren Töne; Schwarz bleibt schwarz, Weiß bleibt weiß. **Kontrast** rückt Hell und Dunkel auseinander. **Sättigung** reicht von Schwarzweiß (−100) bis zu kräftigen Farben, **Wärme** von bläulich bis golden.\n- *Vorher (halten)* zeigt das Bild, wie es war; ein Doppeltipp auf einen Regler stellt ihn auf 0, *Zurücksetzen* alle.\n- *Übernehmen* macht einen neuen Eintrag, das Original bleibt. *Regler* in diesem Eintrag öffnet ihn wieder mit seinen Werten und geht vom Original aus, so geht auch bei vielen Versuchen nichts verloren.\n- Für ein Foto aus dem Dunkeln kann *Aufhellen* mehr: Regler heben auch das Rauschen an."
+          },
+          "media": [
+            {
+              "file": "bench:darkroom/adjust_input.jpg",
+              "caption": "Before",
+              "caption_de": "Vorher",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/adjust_result.jpg",
+              "caption": "After",
+              "caption_de": "Nachher",
+              "public": true
+            }
+          ]
+        },
+        {
           "id": "background",
           "title": "Remove background",
           "public": true,
@@ -745,10 +817,10 @@
           "id": "remove",
           "title": "Erase",
           "public": true,
-          "text": "Name what should go: \"the power lines and pylons\" — gone, the sky filled in, 65 s. An instruction to Qwen-Image Edit, no marking needed. Works for people in the background, cars, signs, bins; the templates under *Clean up* have the usual ones. With the spot marked as well, only that one goes and nothing else changes.",
+          "text": "Name what should go: \"the power lines and pylons\" — gone, the sky filled in, 65 s. An instruction to Qwen-Image Edit; marking is not needed but possible. Works for people in the background, cars, signs, bins; the templates under *Clean up* have the usual ones. With the spot marked as well, only that one goes and nothing else changes.",
           "de": {
             "title": "Entfernen",
-            "text": "Nennen, was weg soll: „die Stromleitungen und Strommasten“ — weg, der Himmel ergänzt, 65 s. Eine Anweisung an Qwen-Image Edit, ohne Markieren. Klappt für Passanten, Autos, Schilder, Mülltonnen; die Vorlagen unter *Aufräumen* haben die üblichen. Wer die Stelle zusätzlich markiert, entfernt genau dieses eine, und sonst ändert sich nichts."
+            "text": "Nennen, was weg soll: „die Stromleitungen und Strommasten“ — weg, der Himmel ergänzt, 65 s. Eine Anweisung an Qwen-Image Edit; markieren muss man nicht, kann aber. Klappt für Passanten, Autos, Schilder, Mülltonnen; die Vorlagen unter *Aufräumen* haben die üblichen. Wer die Stelle zusätzlich markiert, entfernt genau dieses eine, und sonst ändert sich nichts."
           },
           "media": [
             {
@@ -817,10 +889,10 @@
           "id": "paint",
           "title": "Paint over",
           "public": true,
-          "text": "Mark a spot with a finger and say what goes there: \"a red Hawaiian shirt with white flowers\", 26 s. *Keep shape* kept the shirt's cut and folds — mark all of the thing for it. **Name the whole thing**: \"red\" alone left a grey hat grey; \"a red hat\" made it red.",
+          "text": "Mark a spot with a finger and say what goes there: \"a red Hawaiian shirt with white flowers\", 26 s. *Keep shape* kept the shirt's cut and folds — mark all of the thing for it. **Name the whole thing**: \"red\" alone left a grey hat grey; \"a red hat\" made it red. While marking, one finger paints and two zoom and move; *Erase* takes away what was painted too much.",
           "de": {
             "title": "Übermalen",
-            "text": "Eine Stelle mit dem Finger markieren und sagen, was hin soll: „ein rotes Hawaiihemd mit weißen Blüten“, 26 s. *Form behalten* behielt Schnitt und Falten des Shirts — dafür das Ding ganz markieren. **Das Ding ganz nennen**: „rot“ allein ließ einen grauen Hut grau; „ein roter Hut“ machte ihn rot."
+            "text": "Eine Stelle mit dem Finger markieren und sagen, was hin soll: „ein rotes Hawaiihemd mit weißen Blüten“, 26 s. *Form behalten* behielt Schnitt und Falten des Shirts — dafür das Ding ganz markieren. **Das Ding ganz nennen**: „rot“ allein ließ einen grauen Hut grau; „ein roter Hut“ machte ihn rot. Beim Markieren malt ein Finger, zwei zoomen und verschieben; *Radieren* nimmt zu viel Gemaltes wieder weg."
           },
           "media": [
             {
@@ -985,10 +1057,10 @@
           "id": "variants",
           "title": "Variants",
           "public": true,
-          "text": "Where one's own words steer the result, *Variants* 1–3 makes as many, one after the other, each with another seed — keep the best. The same sunset twice: 46 and 18 s. In the viewer ‹ › go from one variant to the next; *Keep* keeps the one shown and deletes the others.",
+          "text": "Where one's own words steer the result, *Variants* 1–3 makes as many, one after the other, each with another seed — keep the best. The same sunset twice: 46 and 18 s. In the viewer ‹ › go from one variant to the next; *Show all* lays them side by side. *Keep* keeps one and puts the others in the trash.",
           "de": {
             "title": "Varianten",
-            "text": "Wo die eigenen Worte das Ergebnis bestimmen, macht *Varianten* 1–3 so viele, nacheinander, jede mit anderem Zufall — die beste behalten. Derselbe Sonnenuntergang zweimal: 46 und 18 s. Im Betrachter geht man mit ‹ › von einer Variante zur nächsten; *Behalten* behält die gezeigte und löscht die anderen."
+            "text": "Wo die eigenen Worte das Ergebnis bestimmen, macht *Varianten* 1–3 so viele, nacheinander, jede mit anderem Zufall — die beste behalten. Derselbe Sonnenuntergang zweimal: 46 und 18 s. Im Betrachter geht man mit ‹ › von einer Variante zur nächsten; *Alle zeigen* legt sie nebeneinander. *Behalten* behält eine und legt die anderen in den Papierkorb."
           },
           "media": [
             {
@@ -1120,13 +1192,24 @@
           ]
         },
         {
+          "id": "clips",
+          "title": "Longer clips, smoother clips, your own files",
+          "public": true,
+          "text": "What the buttons under a finished video do:\n\n- *Continue* takes the clip's last picture as the start of the next one: write what happens next. The picture goes on without a jump, the speed of a movement may change.\n- *Join* puts 2 to 20 videos one after the other, 10 min at most, in the order they are tapped. A continued clip brings the ones before it along. The first video sets size and frame rate; another shape gets black bars.\n- *Add music* lays a piece under it. Every clip begins its sound anew, so for one sound throughout: join first, then add music.\n- *Smoother* doubles the pictures a second, from 24 to 48, for videos up to 60 s: 40 s for a *Thorough* clip of 3 s, 70 s for a small one of 20 s. Best done last.\n- **Your own files**: below the history, and in *Join* and *Add music*, a video (up to 5 min) or music (up to 10 min) can be uploaded; for music a video's sound will do. The place a phone writes into its videos is dropped, and HDR becomes normal colours.",
+          "de": {
+            "title": "Längere und flüssigere Videos, eigene Dateien",
+            "text": "Was die Knöpfe unter einem fertigen Video tun:\n\n- *Fortsetzen* nimmt das letzte Bild des Clips als Anfang des nächsten: hinschreiben, was weiter passiert. Das Bild läuft ohne Sprung weiter, das Tempo einer Bewegung kann sich ändern.\n- *Anhängen* setzt 2 bis 20 Videos hintereinander, höchstens 10 min, in der Reihenfolge, in der man sie antippt. Ein fortgesetzter Clip bringt seine Vorgänger mit. Das erste Video bestimmt Größe und Bildrate; ein anderes Format bekommt schwarze Balken.\n- *Musik dazu* legt ein Stück darunter. Jeder Clip beginnt seinen Ton neu, für einen durchgehenden Klang also: erst anhängen, dann Musik dazu.\n- *Flüssiger* verdoppelt die Bilder pro Sekunde, von 24 auf 48, für Videos bis 60 s: 40 s für einen *gründlichen* Clip von 3 s, 70 s für einen kleinen von 20 s. Am besten zuletzt.\n- **Eigene Dateien**: unter dem Verlauf, bei *Anhängen* und bei *Musik dazu* lässt sich ein Video (bis 5 min) oder Musik (bis 10 min) hochladen; als Musik geht auch der Ton eines Videos. Der Ort, den ein Handy in seine Videos schreibt, wird entfernt, und aus HDR werden normale Farben."
+          },
+          "media": []
+        },
+        {
           "id": "create",
           "title": "Create",
           "public": true,
-          "text": "A picture from words, no photo needed: six models from fast (Z-Image Turbo, 20 s) to best (FLUX.2 dev, ~5 min); Qwen-Image for lettering, umlauts right — this postcard 41 s. LTX-2.5 makes a clip from words. Compared in [the gallery](https://chrbayer.github.io/AI/images.html#fox).",
+          "text": "A picture from words, no photo needed: six models from fast (Z-Image Turbo, 20 s) to best (FLUX.2 dev, ~5 min); Qwen-Image for lettering, umlauts right — this postcard 41 s. LTX-2.5 makes a clip from words. Compared in [the gallery](https://chrbayer.github.io/AI/images.html#fox). *Format* sets the shape, from 1:1 to 16:9 and 9:16, *Number* makes up to four at once, each with another seed.",
           "de": {
             "title": "Erzeugen",
-            "text": "Ein Bild aus Worten, ohne Foto: sechs Modelle von schnell (Z-Image Turbo, 20 s) bis beste Qualität (FLUX.2 dev, ~5 min); Qwen-Image für Schrift, mit richtigen Umlauten — diese Postkarte 41 s. LTX-2.5 macht einen Clip aus Worten. Verglichen in der [Galerie](https://chrbayer.github.io/AI/images.html#fox)."
+            "text": "Ein Bild aus Worten, ohne Foto: sechs Modelle von schnell (Z-Image Turbo, 20 s) bis beste Qualität (FLUX.2 dev, ~5 min); Qwen-Image für Schrift, mit richtigen Umlauten — diese Postkarte 41 s. LTX-2.5 macht einen Clip aus Worten. Verglichen in der [Galerie](https://chrbayer.github.io/AI/images.html#fox). *Format* bestimmt die Form, von 1:1 bis 16:9 und 9:16, *Anzahl* macht bis zu vier auf einmal, jedes mit anderem Zufall."
           },
           "media": [
             {
@@ -1141,10 +1224,10 @@
           "id": "music",
           "title": "Music",
           "public": true,
-          "text": "Songs and instrumentals of 10 s to 4 min, no photo needed. **Song** (ACE-Step): style, voice, language and lyrics, 1 min in about 20 s. **Song, another make** (YuE2): another sound from the same lyrics, 1 min in about 55 s, for non-commercial use only; it ends where the lyrics end. **Instrumental** (Stable Audio 3): a piece of music, a single instrument or a sound.\n\n- *✨ Write lyrics* writes them from a few words, to fit the length. Writing your own: about 2 lines for 10 s, 15 for a minute; `[Verse]` and `[Chorus]` on lines of their own.\n- What the style does not say goes into the description: \"slow and dreamy, with acoustic guitar\". Tapping the chosen style again leaves it out. *✨ Expand* spells a few words out, or the style alone.\n- Two or three variants are worth it: every one sounds different.\n- *Endless loop* with *Instrumental*: no ending, the end runs on into the beginning, for games and videos. *Hear the join* plays the place where it starts over; if it is noticeable, another variant helps. The loop may be shorter than chosen, at least 20 s, when only that joins cleanly.\n- Saved as MP3, as OGG (for games) or as FLAC (lossless, to work on).\n- *Photo sings it* in a finished song takes its first 60 s to *Make it sing*.\n- *Put under a video* lays a finished piece under one of your clips, and *Add music* in a clip does the same from there: music only, low under the clip's own sound, or equally loud. It takes a second; the clip without music stays.",
+          "text": "Songs and instrumentals of 10 s to 4 min, no photo needed. **Song** (ACE-Step): style, voice, language and lyrics, 1 min in about 20 s. **Song, another make** (YuE2): another sound from the same lyrics, 1 min in about 55 s, for non-commercial use only; it ends where the lyrics end. **Instrumental** (Stable Audio 3): a piece of music, a single instrument or a sound.\n\n- *✨ Write lyrics* writes them from a few words, to fit the length. Writing your own: about 2 lines for 10 s, 15 for a minute; `[Verse]` and `[Chorus]` on lines of their own.\n- What the style does not say goes into the description: \"slow and dreamy, with acoustic guitar\". Tapping the chosen style again leaves it out. *✨ Expand* spells a few words out, or the style alone.\n- Two or three variants are worth it: every one sounds different.\n- *Endless loop* with *Instrumental*: no ending, the end runs on into the beginning, for games and videos. *Hear the join* plays the place where it starts over; if it is noticeable, another variant helps. The loop may be shorter than chosen, at least 20 s, when only that joins cleanly.\n- *More* with the first *Song* sets tempo (BPM) and key; left empty, the model chooses.\n- Saved as MP3, as OGG (for games) or as FLAC (lossless, to work on).\n- *Photo sings it* in a finished song takes its first 60 s to *Make it sing*.\n- *Put under a video* lays a finished piece under one of your clips, and *Add music* in a clip does the same from there: music only, low under the clip's own sound, or equally loud. It takes a second; the clip without music stays.",
           "de": {
             "title": "Musik",
-            "text": "Lieder und Instrumentalstücke von 10 s bis 4 min, ohne Foto. **Lied** (ACE-Step): Stil, Stimme, Sprache und Liedtext, 1 min in etwa 20 s. **Lied, andere Machart** (YuE2): ein anderer Klang aus demselben Text, 1 min in etwa 55 s, nur nichtkommerziell; es endet, wo der Text endet. **Instrumental** (Stable Audio 3): ein Musikstück, ein einzelnes Instrument oder ein Geräusch.\n\n- *✨ Text schreiben* dichtet aus ein paar Stichworten, passend zur Länge. Selbst geschrieben: etwa 2 Zeilen für 10 s, 15 für eine Minute; `[Verse]` und `[Chorus]` in eigenen Zeilen.\n- Was der Stil nicht sagt, kommt in die Beschreibung: „langsam und verträumt, mit Akustikgitarre“. Den gewählten Stil noch einmal antippen lässt ihn weg. *✨ Ausbauen* macht aus ein paar Worten oder allein aus dem Stil eine ausführliche Beschreibung.\n- Zwei oder drei Varianten lohnen sich: jede klingt anders.\n- *Endlosschleife* bei *Instrumental*: kein Schluss, das Ende geht in den Anfang über, für Spiele und Videos. *Übergang anhören* spielt die Stelle, an der es von vorn beginnt; fällt sie auf, hilft eine andere Variante. Die Schleife kann kürzer werden als gewählt, aber mindestens 20 s, wenn nur das sauber zusammenpasst.\n- Gesichert wird als MP3, als OGG (für Spiele) oder als FLAC (verlustfrei, zum Bearbeiten).\n- *Foto singt es* in einem fertigen Lied bringt seine ersten 60 s zu *Singen lassen*.\n- *Unter ein Video legen* legt ein fertiges Stück unter eines deiner Videos, *Musik dazu* im Video macht dasselbe von dort aus: nur Musik, leise unter dem Originalton oder gleich laut. Das dauert eine Sekunde; das Video ohne Musik bleibt erhalten."
+            "text": "Lieder und Instrumentalstücke von 10 s bis 4 min, ohne Foto. **Lied** (ACE-Step): Stil, Stimme, Sprache und Liedtext, 1 min in etwa 20 s. **Lied, andere Machart** (YuE2): ein anderer Klang aus demselben Text, 1 min in etwa 55 s, nur nichtkommerziell; es endet, wo der Text endet. **Instrumental** (Stable Audio 3): ein Musikstück, ein einzelnes Instrument oder ein Geräusch.\n\n- *✨ Text schreiben* dichtet aus ein paar Stichworten, passend zur Länge. Selbst geschrieben: etwa 2 Zeilen für 10 s, 15 für eine Minute; `[Verse]` und `[Chorus]` in eigenen Zeilen.\n- Was der Stil nicht sagt, kommt in die Beschreibung: „langsam und verträumt, mit Akustikgitarre“. Den gewählten Stil noch einmal antippen lässt ihn weg. *✨ Ausbauen* macht aus ein paar Worten oder allein aus dem Stil eine ausführliche Beschreibung.\n- Zwei oder drei Varianten lohnen sich: jede klingt anders.\n- *Endlosschleife* bei *Instrumental*: kein Schluss, das Ende geht in den Anfang über, für Spiele und Videos. *Übergang anhören* spielt die Stelle, an der es von vorn beginnt; fällt sie auf, hilft eine andere Variante. Die Schleife kann kürzer werden als gewählt, aber mindestens 20 s, wenn nur das sauber zusammenpasst.\n- *Mehr* beim ersten *Lied* legt Tempo (BPM) und Tonart fest; leer gelassen wählt das Modell.\n- Gesichert wird als MP3, als OGG (für Spiele) oder als FLAC (verlustfrei, zum Bearbeiten).\n- *Foto singt es* in einem fertigen Lied bringt seine ersten 60 s zu *Singen lassen*.\n- *Unter ein Video legen* legt ein fertiges Stück unter eines deiner Videos, *Musik dazu* im Video macht dasselbe von dort aus: nur Musik, leise unter dem Originalton oder gleich laut. Das dauert eine Sekunde; das Video ohne Musik bleibt erhalten."
           },
           "media": [
             {
@@ -1198,13 +1281,24 @@
           ]
         },
         {
+          "id": "archive",
+          "title": "Archive and trash",
+          "public": true,
+          "text": "The history shows the newest 25 results, the favourites and what is running; *Archive* below it has them all.\n\n- **Find**: words, and filters for time, action, pictures, videos or music, favourites and failures. Music shows its waveform and plays with ▶ on the tile.\n- **Several at once**: *Select*, or hold a tile. *All* takes everything the filters found; then *Save* (up to ten files to the phone's share sheet, else one ZIP file), *Favourite* or *Delete*.\n- **Trash**: what is deleted lies there for 30 days, with *Undo* right after. *Trash* in the archive opens it: *Restore* brings a result back as it was, *Delete for good* and *Empty the trash* ask once more. The room on the disk is free only then.\n- **As a source**: *From the archive* beside gallery and camera takes an earlier result as the source picture, the second photo or a clip's end picture.",
+          "de": {
+            "title": "Archiv und Papierkorb",
+            "text": "Der Verlauf zeigt die neuesten 25 Ergebnisse, die Favoriten und was gerade läuft; das *Archiv* darunter hat alle.\n\n- **Finden**: Wörter und Filter für Zeit, Aktion, Bilder, Videos oder Musik, Favoriten und Fehler. Musik zeigt ihre Wellenform und spielt mit ▶ auf der Kachel.\n- **Mehrere auf einmal**: *Auswählen* oder eine Kachel gedrückt halten. *Alle* nimmt alles, was die Filter gefunden haben; dann *Sichern* (bis zu zehn Dateien ans Teilen-Menü des Handys, sonst eine ZIP-Datei), *Favorit* oder *Löschen*.\n- **Papierkorb**: Gelöschtes liegt dort 30 Tage, direkt danach gibt es *Rückgängig*. *Papierkorb* im Archiv öffnet ihn: *Wiederherstellen* bringt ein Ergebnis zurück, wie es war, *Endgültig löschen* und *Papierkorb leeren* fragen noch einmal nach. Der Speicherplatz wird erst dann frei.\n- **Als Ausgangsbild**: *Aus dem Archiv* neben Galerie und Kamera nimmt ein früheres Ergebnis als Ausgangsbild, zweites Foto oder Endbild eines Clips."
+          },
+          "media": []
+        },
+        {
           "id": "templates",
           "title": "Templates, several photos, favourites, cancel, zoom, notifications",
           "public": true,
-          "text": "- **Templates** beside each text field: about 70 tried prompts — weather and light, seasons, clean-up, people, backgrounds, rooms, new scenes, video, cards and logos — searchable; a `[placeholder]` is selected to type over. *Save* keeps one's own, for phone and desk alike.\n- **Several photos at once**: choose up to 20 in the gallery; the action runs for each, one job each (not for *Paint over*).\n- **Share from the gallery** (Android, Darkroom on the home screen): photo → Share → Darkroom, and it is the source picture.\n- **Favourites**: ☆ in the viewer stars a result — it stays in the history beside the newest 25; *☆ Favourites* over the history shows only them.\n- **Longer films**: *Continue* in a video starts the next clip from its last picture, *Join* puts clips one after the other.\n- **Smoother video**: *Smoother* doubles the pictures a second, 5 s in up to a minute.\n- **Your own videos and music**: upload them below the history, then add music, continue or join them.\n- **Several at once**: *Select* in the archive, or hold a tile: save, favourite or delete. What is deleted lies in the *Trash* for 30 days and can be restored.\n- **Pictures from the archive**: *From the archive* beside the gallery and the camera, also for the second photo.\n- **Comparing variants**: *Show all* in the viewer lays them side by side, each with its *Keep*.\n- **Marking a spot**: one finger paints, two zoom and move; *Erase* takes away what was painted too much.\n- **Nothing is lost**: texts, photos and the marked spot are kept on this device for a day, even when the page reloads; each action keeps its own text. Waiting jobs survive a restart of the server, and the back button closes only what is open.\n- **Cancel** stops a waiting or running job within seconds.\n- **Zoom**: two fingers up to 4×, a double tap 2.5×.\n- **Notify me when done**: a push when a job ends, also with the screen locked (on an iPhone: from the home screen).\n- **The history** shows the newest 25, the favourites and what is running — a red **U** marks a job run *Uncensored*, a grey *2/4* its variant; *Archive* below it has them all — nothing is deleted but by hand — searched by words and filtered by time, action, picture or video, favourites and failures. *Edit further* takes a result on — restored, then coloured, then enlarged.\n- **Again** in the viewer fills the form as the job ran — picture, action, wish, settings, marked spot, voice or song — to change a little or run as it is, with a new seed.",
+          "text": "- **Templates** beside each text field: about 70 tried prompts — weather and light, seasons, clean-up, people, backgrounds, rooms, new scenes, video, cards and logos — searchable; a `[placeholder]` is selected to type over. *Save* keeps one's own, for phone and desk alike.\n- **Several photos at once**: choose up to 20 in the gallery; the action runs for each, one job each (not for *Paint over*).\n- **Share from the gallery** (Android, Darkroom on the home screen): photo → Share → Darkroom, and it is the source picture.\n- **Favourites**: ☆ in the viewer stars a result — it stays in the history beside the newest 25; *☆ Favourites* over the history shows only them.\n- **Nothing is lost**: texts, photos and the marked spot are kept on this device for a day, even when the page reloads; each action keeps its own text. Waiting jobs survive a restart of the server, and the back button closes only what is open.\n- **Cancel** stops a waiting or running job within seconds.\n- **Zoom**: two fingers up to 4×, a double tap 2.5×.\n- **Notify me when done**: a push when a job ends, also with the screen locked (on an iPhone: from the home screen).\n- **The history** shows the newest 25, the favourites and what is running — a red **U** marks a job run *Uncensored*, a grey *2/4* its variant, *step 1/3* its step of a recipe. *Edit further* takes a result on — restored, then coloured, then enlarged.\n- **Again** in the viewer fills the form as the job ran — picture, action, wish, settings, marked spot, voice or song — to change a little or run as it is, with a new seed.",
           "de": {
             "title": "Vorlagen, mehrere Fotos, Favoriten, Abbrechen, Zoom, Benachrichtigungen",
-            "text": "- **Vorlagen** neben jedem Textfeld: rund 70 erprobte Texte — Wetter und Licht, Jahreszeiten, Aufräumen, Personen, Hintergründe, Räume, neue Szenen, Video, Karten und Logos — durchsuchbar; ein `[Platzhalter]` ist zum Überschreiben markiert. *Speichern* behält eigene, für Handy und Rechner gleich.\n- **Mehrere Fotos auf einmal**: bis zu 20 in der Galerie auswählen; die Aktion läuft für jedes, je ein Auftrag (nicht für *Übermalen*).\n- **Aus der Galerie teilen** (Android, Darkroom auf dem Home-Bildschirm): Foto → Teilen → Darkroom, und es ist das Ausgangsbild.\n- **Favoriten**: ☆ im Betrachter markiert ein Ergebnis — es bleibt im Verlauf neben den neuesten 25; *☆ Favoriten* über dem Verlauf zeigt nur sie.\n- **Längere Filme**: *Fortsetzen* bei einem Video beginnt den nächsten Clip mit dessen letztem Bild, *Anhängen* setzt Clips hintereinander.\n- **Flüssigeres Video**: *Flüssiger* verdoppelt die Bilder pro Sekunde, 5 s in höchstens einer Minute.\n- **Eigene Videos und Musik**: unter dem Verlauf hochladen, dann Musik dazu, fortsetzen oder anhängen.\n- **Mehrere auf einmal**: *Auswählen* im Archiv oder eine Kachel gedrückt halten: sichern, als Favorit merken oder löschen. Gelöschtes liegt 30 Tage im *Papierkorb* und lässt sich wiederherstellen.\n- **Bilder aus dem Archiv**: *Aus dem Archiv* neben Galerie und Kamera, auch fürs zweite Foto.\n- **Varianten vergleichen**: *Alle zeigen* im Betrachter legt sie nebeneinander, jede mit *Behalten*.\n- **Stelle markieren**: Ein Finger malt, zwei zoomen und verschieben; *Radieren* nimmt zu viel Gemaltes wieder weg.\n- **Nichts geht verloren**: Texte, Fotos und die markierte Stelle bleiben auf diesem Gerät einen Tag lang erhalten, auch wenn die Seite neu lädt; jede Aktion behält ihren eigenen Text. Wartende Aufträge überstehen einen Neustart des Servers, und die Zurück-Taste schließt nur, was gerade offen ist.\n- **Abbrechen** stoppt einen wartenden oder laufenden Auftrag in Sekunden.\n- **Zoom**: zwei Finger bis 4×, Doppeltippen 2,5×.\n- **Benachrichtigen, wenn fertig**: eine Push-Nachricht, wenn ein Auftrag fertig ist, auch bei gesperrtem Bildschirm (auf dem iPhone: vom Home-Bildschirm aus).\n- **Der Verlauf** zeigt die neuesten 25, die Favoriten und was gerade läuft — ein rotes **U** heißt *Unzensiert*, ein graues *2/4* die Variante; das *Archiv* darunter hat alle — gelöscht wird nur von Hand —, durchsuchbar nach Wörtern und filterbar nach Zeit, Aktion, Bild oder Video, Favoriten und Fehlern. *Weiter bearbeiten* nimmt ein Ergebnis mit — restauriert, dann koloriert, dann vergrößert.\n- **Nochmal** im Betrachter füllt das Formular so, wie der Auftrag lief — Bild, Aktion, Wunsch, Einstellungen, markierte Stelle, Stimme oder Lied —, zum Anpassen oder einfach nochmal, mit neuem Seed."
+            "text": "- **Vorlagen** neben jedem Textfeld: rund 70 erprobte Texte — Wetter und Licht, Jahreszeiten, Aufräumen, Personen, Hintergründe, Räume, neue Szenen, Video, Karten und Logos — durchsuchbar; ein `[Platzhalter]` ist zum Überschreiben markiert. *Speichern* behält eigene, für Handy und Rechner gleich.\n- **Mehrere Fotos auf einmal**: bis zu 20 in der Galerie auswählen; die Aktion läuft für jedes, je ein Auftrag (nicht für *Übermalen*).\n- **Aus der Galerie teilen** (Android, Darkroom auf dem Home-Bildschirm): Foto → Teilen → Darkroom, und es ist das Ausgangsbild.\n- **Favoriten**: ☆ im Betrachter markiert ein Ergebnis — es bleibt im Verlauf neben den neuesten 25; *☆ Favoriten* über dem Verlauf zeigt nur sie.\n- **Nichts geht verloren**: Texte, Fotos und die markierte Stelle bleiben auf diesem Gerät einen Tag lang erhalten, auch wenn die Seite neu lädt; jede Aktion behält ihren eigenen Text. Wartende Aufträge überstehen einen Neustart des Servers, und die Zurück-Taste schließt nur, was gerade offen ist.\n- **Abbrechen** stoppt einen wartenden oder laufenden Auftrag in Sekunden.\n- **Zoom**: zwei Finger bis 4×, Doppeltippen 2,5×.\n- **Benachrichtigen, wenn fertig**: eine Push-Nachricht, wenn ein Auftrag fertig ist, auch bei gesperrtem Bildschirm (auf dem iPhone: vom Home-Bildschirm aus).\n- **Der Verlauf** zeigt die neuesten 25, die Favoriten und was gerade läuft — ein rotes **U** heißt *Unzensiert*, ein graues *2/4* die Variante, *Schritt 1/3* den Schritt eines Rezepts. *Weiter bearbeiten* nimmt ein Ergebnis mit — restauriert, dann koloriert, dann vergrößert.\n- **Nochmal** im Betrachter füllt das Formular so, wie der Auftrag lief — Bild, Aktion, Wunsch, Einstellungen, markierte Stelle, Stimme oder Lied —, zum Anpassen oder einfach nochmal, mit neuem Seed."
           },
           "media": []
         }

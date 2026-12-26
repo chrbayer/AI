@@ -2077,6 +2077,60 @@ class Darkroom(unittest.TestCase):
         self.assertEqual(len(darkroom.all_jobs()), before)                 # and nothing left behind
         self.assertEqual(client.get(f"/darkroom/api/jobs/{m['id']}/last").status_code, 404)
 
+    def test_the_sliders_set_light_and_colour_without_a_model(self):
+        from unittest import mock
+        from PIL import Image
+        im = Image.new("RGBA", (4, 1))
+        for x, c in enumerate(((0, 0, 0, 255), (128, 128, 128, 255), (200, 80, 40, 255), (255, 255, 255, 0))):
+            im.putpixel((x, 0), c)
+        buf = io.BytesIO(); im.save(buf, "PNG")
+
+        def ask(**kw):
+            with mock.patch.object(darkroom.requests, "post", side_effect=AssertionError("no model")):
+                return self.post(action="adjust", **{k: str(v) for k, v in kw.items() if k != "image"}, **{k: v for k, v in kw.items() if k == "image"})
+
+        def pixels(job):
+            r = Image.open(darkroom.job_path(job["id"]) / "result.png")
+            return [r.getpixel((x, 0)) for x in range(4)]
+        first = ask(image=buf.getvalue(), light=50).get_json()[0]
+        self.assertEqual((first["state"], first["png"], first["adjust"]["light"], first["result_size"]), ("done", True, 50, [4, 1]))
+        black, grey, red, clear = pixels(first)
+        self.assertEqual((black[:3], clear), ((0, 0, 0), (255, 255, 255, 0)))      # the ends stay, and what is see-through
+        self.assertEqual(grey[0], grey[2]); self.assertGreater(grey[0], 150)
+        again = ask(again=first["id"], colour=-100, contrast=40).get_json()[0]     # from the first picture, not the first result
+        self.assertEqual((again["parent"], again["adjust"]["light"]), (None, 0))
+        _, grey, red, _ = pixels(again)
+        self.assertEqual(len(set(red[:3])), 1)
+        self.assertAlmostEqual(grey[0], 128, delta=1)
+        warm = pixels(ask(**{"image": buf.getvalue(), "warmth": 100}).get_json()[0])[1]
+        self.assertGreater(warm[0], warm[2] + 40)
+        photo = ask(image=self.jpeg(40, 20, orientation=6), light=-900).get_json()[0]
+        self.assertEqual((photo["result_size"], photo["png"], photo["adjust"]["light"]), ([20, 40], False, -100))
+        for bad in ({"image": buf.getvalue()}, {"light": 5}, {"image": b"x", "light": 5}, {"image": buf.getvalue(), "light": "x"},
+                    {"again": photo["id"][:-1] + "z", "light": 5}):
+            self.assertEqual(ask(**bad).status_code, 400, bad)
+
+    @unittest.skipIf(shutil.which("node") is None, "needs node")
+    def test_the_pages_script_can_be_read(self):
+        import subprocess
+        script = max(re.findall(r"<script>(.*?)</script>", (ROOT / "darkroom.html").read_text(), re.S), key=len)
+        path = Path(self.tmp.name) / "page.js"
+        path.write_text(script)
+        r = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[:400])
+
+    def test_the_manual_has_a_chapter_for_every_action(self):
+        page = (ROOT / "darkroom.html").read_text()
+        for lang in ("de", "en"):
+            manual = (ROOT / "docs" / "help" / f"darkroom.{lang}.html").read_text()
+            chapters = set(re.findall(r'id="([^"]+)"', manual))
+            self.assertEqual(set(darkroom.ACTIONS) - chapters, set(), lang)
+            self.assertEqual(set(re.findall(r'LANG \+ "#([a-z][\w-]*)"', page)) - chapters, set(), lang)
+        words = re.sub(r"<[^>]+>", "", (ROOT / "docs" / "help" / "darkroom.de.html").read_text())
+        buttons = re.findall(r'<button[^>]*id="(?:v|sel|t|arch|trash)[A-Z]\w*"[^>]*>(?:<svg.*?</svg>)?([^<]+)</button>', page)
+        self.assertGreater(len(buttons), 15)
+        self.assertEqual({b.strip(" ☆★") for b in buttons if b.strip(" ☆★") not in words} - {"Schließen", "Abbrechen"}, set())
+
     def test_a_running_job_says_how_far_it_is(self):
         from unittest import mock
         job = darkroom.new_job({"action": "sing", "label": "Singen", "model": "m", "text": ""})

@@ -571,7 +571,7 @@ EN = {
     "Die Hilfe ist nicht installiert (docs/help)": "The help is not installed (docs/help)",
     # what a job keeps
     "Erzeugt": "Created", "Fehlersuche": "Find flaws", "Repariert": "Repaired", "Form behalten": "Keep shape",
-    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "Aneinandergehängt": "Joined", "Flüssiger": "Smoother", "Startbild …": "First picture …", "Das Video ist schon flüssig": "The video is smooth already", "Das Video ist nicht flüssiger geworden": "The video did not become smoother", "Eigenes Video": "Own video", "Eigene Musik": "Own music",
+    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "Aneinandergehängt": "Joined", "Flüssiger": "Smoother", "Startbild …": "First picture …", "Regler": "Sliders", "Bitte erst einen Regler verschieben": "Please move a slider first", "Das hat nicht geklappt": "That did not work", "Das Video ist schon flüssig": "The video is smooth already", "Das Video ist nicht flüssiger geworden": "The video did not become smoother", "Eigenes Video": "Own video", "Eigene Musik": "Own music",
     "keine Datei": "no file", "das ist kein Video, das der Server lesen kann": "that is no video the server can read",
     "das ist weder Video noch Musik, die der Server lesen kann": "that is neither video nor music the server can read",
     "Die Datei lässt sich nicht lesen": "The file cannot be read", "die Datei ist zu groß": "the file is too large",
@@ -1314,6 +1314,66 @@ def made_now(fields, make):
         raise
     app.logger.info("job %s %s: %.1f s", jid, job["action"], time.time() - started)
     return job
+
+
+# ── sliders: light and colour, no model ──────────────────────
+# The page shows them live with the same sums (toned() in darkroom.html): change
+# both. Each from -100 to 100; 0 everywhere is the picture as it was.
+SLIDERS = {"light": "Helligkeit", "contrast": "Kontrast", "colour": "Sättigung", "warmth": "Wärme"}
+
+
+def tone_tables(light, contrast, warmth):
+    """For red, green and blue what each of the 256 levels becomes. Light bends
+    the curve and contrast makes it steeper in the middle: black and white stay."""
+    out = []
+    for tint in (0.2, 0.0, -0.2):
+        table = []
+        for i in range(256):
+            v = min(1.0, i / 255 * (1 + tint * warmth / 100)) ** (2 ** (-light / 100))
+            c = contrast / 100
+            v = v + c * (3 * v * v - 2 * v ** 3 - v) if c > 0 else v + c * 0.6 * (v - 0.5)
+            table.append(int(255 * v + 0.5))
+        out.append(table)
+    return out
+
+
+def adjust_job(f):
+    """Regler: a picture's light and colour set by hand, as a new entry, at once.
+    `again`: another setting of an earlier one, from the picture that one began with."""
+    try:
+        values = {k: min(100, max(-100, int(f.get(k) or 0))) for k in SLIDERS}
+    except ValueError:
+        raise Refused("ungültige Angabe") from None
+    if not any(values.values()):
+        raise Refused("Bitte erst einen Regler verschieben")
+    before = read_job(f["again"]) if f.get("again") else None
+    if before is not None:
+        src = input_file(job_path(before["id"]))
+        if not visible(before) or before["action"] != "adjust" or src is None:
+            raise Refused("dieses Ergebnis gibt es nicht mehr")
+        data, parent = src.read_bytes(), before.get("parent")
+    else:
+        data, parent = picture("image", "from")
+    if data is None:
+        raise Refused("kein Bild")
+    try:
+        im = Image.open(io.BytesIO(data))
+        im.load()
+    except Exception:                                             # noqa: BLE001
+        raise Refused("das ist kein Bild, das der Server lesen kann") from None
+    im = ImageOps.exif_transpose(im)
+    alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
+    im = im.convert("RGBA" if alpha else "RGB")
+
+    def make(d):
+        im.save(d / "input.png")
+        rgb = im.convert("RGB").point([v for t in tone_tables(values["light"], values["contrast"], values["warmth"]) for v in t])
+        rgb = ImageEnhance.Color(rgb).enhance(1 + values["colour"] / 100)
+        if alpha:
+            rgb.putalpha(im.getchannel("A"))
+        rgb.save(d / "result.png")
+    return made_now({"action": "adjust", "label": "Regler", "text": "", "png": alpha, "adjust": values, "parent": parent,
+                     "input_size": list(im.size), "result_size": list(im.size)}, make)
 
 
 # ── clips: going on, joined, and one's own ───────────────────
@@ -2903,12 +2963,12 @@ def make_jobs():
             return jsonify([public(j) for j in jobs])
         if action == "music":
             return jsonify([public(j) for j in music_jobs(f, text)])
-        if action in ("score", "join", "own", "smooth"):
+        if action in ("score", "join", "own", "smooth", "adjust"):
             try:
-                return jsonify([public({"score": score_job, "join": join_job, "own": own_job, "smooth": smooth_job}[action](f))])
+                return jsonify([public({"score": score_job, "join": join_job, "own": own_job, "smooth": smooth_job, "adjust": adjust_job}[action](f))])
             except (RuntimeError, OSError, subprocess.SubprocessError) as e:
                 app.logger.warning("%s: %s", action, e)
-                return error("Die Datei lässt sich nicht lesen" if action in ("own", "smooth") else "Das Zusammenfügen hat nicht geklappt", 500)
+                return error("Die Datei lässt sich nicht lesen" if action in ("own", "smooth") else "Das hat nicht geklappt" if action == "adjust" else "Das Zusammenfügen hat nicht geklappt", 500)
         if action in ("check", "repair"):
             return jsonify([public(repair_job(action, f))])
         if action in RECIPES:
