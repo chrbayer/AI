@@ -32,7 +32,7 @@ The plan (JSON):
      "object": "the pale spiral seashell",     optional: SAM 3's prompt for it
      "size": "1280x704", "seed": 1,            optional
      "pull": 0.5,                              optional: Stärke Zielbild, all clips
-     "ambience": "steady surf and wind ...",   optional: one soundtrack for it all
+     "ambience": "steady surf and wind ...",   optional: one soundtrack for it all, in English
      "soundtrack": "song.mp3",                 optional: a song under it instead
      "soundtrack_start": 12.5,                 (where in the song it begins)
      "smooth_joins": true,                     the default: see smooth_joins
@@ -571,7 +571,9 @@ class Board:
         (8 dB in the beach scene, where one clip had the surf and the next the
         wind). Stable Audio 3 (SFX) makes "ambience" as long as the video, three
         takes, the most even one (the least spread of loudness from second to
-        second) goes under the picture, which is copied as it is."""
+        second) goes under the picture, which is copied as it is. The model gets
+        the text as written and reads English only: birds asked for in German were
+        in none of six takes, in English in all six."""
         import subprocess
         import numpy as np
         comfy = self.need_comfy()
@@ -590,8 +592,10 @@ class Board:
                         n["inputs"]["value"] = self.plan["ambience"]
                     if n["class_type"] == "CustomCombo":
                         n["inputs"].update(choice="SFX", index=2)
+                    if "Enable_Reprompt" in t:            # fails in ComfyUI with --disable-async-offload (#18414)
+                        n["inputs"]["value"] = False
                     if t == "Float (Duration)":
-                        n["inputs"]["value"] = math.ceil(length + 1)
+                        n["inputs"]["value"] = math.ceil(length + 3)      # its last 1.5 s are silent
                     if n["class_type"] == "KSampler":
                         n["inputs"]["seed"] = seed
                     if n["class_type"] == "SaveAudioAdvanced":

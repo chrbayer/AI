@@ -1146,6 +1146,15 @@ def repair_image():
 
 # ── music ────────────────────────────────────────────────────
 
+def writes_text():
+    """Whether ComfyUI's TextGenerate works: not with --disable-async-offload (#18414)."""
+    try:
+        argv = requests.get(f"{ARGS.comfy}/system_stats", timeout=10).json()["system"]["argv"]
+        return "--disable-async-offload" not in argv
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return True
+
+
 def set_music(graph, prompt, lyrics=None, duration=None, seed=None, bpm=None, key=None, language=None,
               plan=None, reprompt=None):
     """The request into a music workflow: ACE-Step's text encoder, YuE2's style and
@@ -1240,8 +1249,9 @@ def music():
             raise Refused(f"'{name}' needs models ComfyUI does not have: {', '.join(lacking)} "
                           f"— llmctl download comfy \"{known[name].stem}\"")
         seed = random.randrange(2**48) if j.get("seed") in (None, "") else int(j["seed"])
+        reprompt = False if j.get("reprompt") is None and not writes_text() else j.get("reprompt")
         set_music(graph, j["prompt"].strip(), j.get("lyrics"), j.get("duration"), seed,
-                  j.get("bpm"), j.get("key"), j.get("language"), j.get("plan"), j.get("reprompt"))
+                  j.get("bpm"), j.get("key"), j.get("language"), j.get("plan"), reprompt)
         t0 = time.time()
         clips = [a for out in execute(graph).values() for a in out.get("audio", [])]
         if not clips:

@@ -1859,7 +1859,8 @@ llmctl update comfy --master          # master instead of the releases (download
   description as it is, not written out by Qwen3.5 first — which fails in
   ComfyUI from 0.48 on with `--disable-async-offload`, "Writable weights
   require prefetch",
-  [ComfyUI#18414](https://github.com/Comfy-Org/ComfyUI/issues/18414)). Results go
+  [ComfyUI#18414](https://github.com/Comfy-Org/ComfyUI/issues/18414); with that
+  flag it is off unless asked for — then describe in English). Results go
   to ComfyUI's temp, not `output/`. Measured: 30 s of German song from ACE
   XL in 19 s, a 10.7 s loop from Stable Audio in 10 s.
 
@@ -2195,7 +2196,12 @@ llmctl update comfy --master          # master instead of the releases (download
   "<what is heard>"` in the plan the video gets one soundtrack instead:
   Stable Audio 3 (SFX) makes it as long as the video, three takes, and the
   most even one goes under the picture. That costs ~10 s and was even from
-  first to last frame.
+  first to last frame. Write it in English: the model gets the text as it
+  is, and birds asked for in German were in none of six takes, in English
+  in all six. Until 1.122 the text went through the workflow's Qwen3.5
+  first, which fails in ComfyUI with `--disable-async-offload`
+  ([#18414](https://github.com/Comfy-Org/ComfyUI/issues/18414)): no
+  ambience at all; and the takes fell silent 0.6 s before the video ended.
 
   **The video to watch** is `<plan>_final.mp4`. The rendered video stays as
   it is, so `--redo-clip` works on clean material; the final one is made

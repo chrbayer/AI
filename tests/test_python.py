@@ -3040,6 +3040,50 @@ class ImageApi(unittest.TestCase):
                 self.assertIn((1152, 864), [(n["inputs"].get("width"), n["inputs"].get("height")) for n in g.values()
                                             if n["class_type"] in images.LATENT_SIZE])
 
+    def test_text_is_not_written_out_where_comfyui_cannot(self):
+        from unittest import mock
+
+        class Stats:
+            def __init__(self, *argv):
+                self.argv = argv
+
+            def json(self):
+                return {"system": {"argv": ["main.py", *self.argv]}}
+        with mock.patch.object(images, "ARGS", mock.Mock(comfy="http://x"), create=True):
+            for argv, can in (((), True), (("--disable-async-offload",), False)):
+                with mock.patch.object(images.requests, "get", return_value=Stats(*argv)):
+                    self.assertEqual(images.writes_text(), can)
+
+    @unittest.skipIf(shutil.which("ffmpeg") is None, "needs ffmpeg")
+    def test_the_storyboards_ambience(self):
+        import subprocess
+        import tempfile
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("needs numpy")
+        sys.path.insert(0, str(ROOT))
+        import storyboard
+        graphs = []
+
+        class Comfy:
+            def run(self, graph, out):
+                graphs.append(graph)
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=8", str(out)], check=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / "v.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=24:d=5", str(video)], check=True)
+            b = storyboard.Board.__new__(storyboard.Board)
+            b.plan, b.dir, b.workflows, b.comfy = {"ambience": "surf"}, Path(tmp), API, Comfy()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(b.ambience(video).is_file())
+        self.assertEqual(len(graphs), 3)
+        for g in graphs:
+            values = {n["_meta"]["title"]: n["inputs"].get("value") for n in g.values()}
+            self.assertIs(values["Boolean (Enable_Reprompt)"], False)       # ComfyUI#18414
+            self.assertGreaterEqual(values["Float (Duration)"], 5 + 1.5)    # its last 1.5 s are silent
+            self.assertIn("surf", values.values())
+
     def test_a_size_that_is_no_size_is_refused(self):
         with self.assertRaises(images.Refused):
             images.set_size({}, "large")
