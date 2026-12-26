@@ -2805,6 +2805,17 @@ server restarts, after an update say, waiting jobs keep their place and the
 one that ran starts anew, once; after a restart of the computer they wait
 until ComfyUI runs.
 
+**Short ways.** The 24 actions and recipes fill two screens of a phone, so
+once one is chosen only it is shown, with its settings right below; *Other
+action* (*Andere Aktion*) opens the list, and so does *Edit further*. Beside
+the gallery and the camera a picture can come from the archive (*Aus dem
+Archiv*), also as the second photo or a clip's end picture. In the viewer all
+buttons are in sight, and *Show all* (*Alle zeigen*) lays the variants of a
+request — pictures, clips or songs — or the steps of a recipe side by side,
+each variant with its *Keep*. Keyboard and screen reader: a window that opens
+takes the focus and gives it back, what lies under it cannot be reached, and
+messages and finished jobs are announced.
+
 **Favourites.** ☆ in the viewer stars a result: the history lists it beside
 the newest 25; *☆ Favourites* (*Favoriten*) over the history shows only them.
 

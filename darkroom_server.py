@@ -2723,6 +2723,8 @@ def archive():
     jobs = [j for j in all_jobs() if visible(j)]
     hits = [j for j in jobs if archive_match(j, (a.get("q") or "").strip().lower(), a.get("kind"), a.get("star") == "1",
                                              a.get("failed") == "1", since, until)]
+    if a.get("pick") == "1":                   # pictures one can go on from
+        hits = [j for j in hits if j["state"] == "done" and not j.get("video") and not j.get("music") and j["action"] != "check"]
     actions = {}
     for j in hits:
         n = actions.setdefault(j["action"], {"id": j["action"], "label": tr(j.get("label") or j["action"]), "n": 0})

@@ -74,12 +74,12 @@ main { padding: 0 16px; max-width: 640px; margin: 0 auto; display: flex; flex-di
 .switch.ok input:checked + i { background: var(--accent); }
 .toggle + .toggle { margin-top: 10px; }
 .switch input:checked + i::after { transform: translateX(20px); }
-.pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.pick label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+.pick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.pick label, .pick .from { background: none; color: inherit; font: inherit; padding: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
               min-height: 100px; border: 1.5px dashed var(--line); border-radius: 12px; font-weight: 550; text-align: center; }
-.pick.small label { min-height: 56px; flex-direction: row; font-size: 15px; }
-.pick label svg { width: 28px; height: 28px; }
-.pick.small label svg { width: 22px; height: 22px; }
+.pick.small label, .pick.small .from { min-height: 56px; flex-direction: row; font-size: 15px; }
+.pick label svg, .pick .from svg { width: 28px; height: 28px; }
+.pick.small label svg, .pick.small .from svg { width: 22px; height: 22px; }
 .pick input { display: none; }
 .source img { display: block; width: 100%; max-height: 46vh; object-fit: contain; border-radius: 10px;
               background: repeating-conic-gradient(#ccc 0 25%, #eee 0 50%) 0 0 / 16px 16px; }
@@ -88,6 +88,7 @@ main { padding: 0 16px; max-width: 640px; margin: 0 auto; display: flex; flex-di
        font-size: 14px; color: var(--muted); gap: 8px; }
 .link { background: none; border: none; color: var(--accent); padding: 8px 0; font-weight: 550; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.now { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 .group { font-size: 13px; font-weight: 650; color: var(--muted); margin: 16px 2px 8px; }
 .group:first-child { margin-top: 0; }
 .voice { display: flex; flex-direction: column; gap: 10px; }
@@ -157,7 +158,22 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .job .star { color: #e0a500; margin-right: 5px; }
 .layer .top #vStar.on { color: #ffc93c; }
 .layer .top .vnav { display: flex; align-items: center; gap: 4px; color: #fff; font-size: 14px; white-space: nowrap; }
-.layer .top .vnav button { padding: 6px 11px; }
+.layer .top .vnav button { padding: 6px 13px; }
+.layer .top .vnav { gap: 8px; }
+@media (max-width: 700px) { .layer .top { flex-wrap: wrap; } .layer .top .vnav { order: 9; width: 100%; justify-content: center; } }
+.tiles { width: 100%; max-height: 100%; overflow-y: auto; touch-action: pan-y; padding: 0 10px; display: grid; gap: 10px; align-items: start;
+         grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
+.tiles figure { margin: 0; text-align: center; color: #ddd; font-size: 13px; }
+.tiles .open { display: block; width: 100%; padding: 0; border: none; background: rgba(255,255,255,.08); border-radius: 10px; overflow: hidden; color: #fff; }
+.stage .tiles img, .stage .tiles video { width: 100%; max-width: 100%; max-height: none; height: auto; pointer-events: none; }
+@media (min-width: 900px) { .stage .tiles img, .stage .tiles video { max-height: calc(100dvh - 170px); object-fit: contain; } }
+.layer .info:has(~ .bar.hidden) { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+.tiles .open .ph { display: flex; align-items: center; justify-content: center; min-height: 90px; font-size: 26px; }
+.tiles audio { width: 100%; margin-top: 6px; }
+.tiles figcaption { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 0; }
+.tiles figcaption button { border: none; border-radius: 999px; padding: 8px 14px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[tabindex="-1"]:focus { outline: none; }
 .layer .top .vnav button.keep { background: var(--accent); }
 .labelrow .links .link + .link { margin-left: 10px; }
 .textactions { display: flex; gap: 16px; }
@@ -185,20 +201,11 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .stage .tag.l { left: 8px; } .stage .tag.r { right: 8px; }
 .checker { background: repeating-conic-gradient(#bbb 0 25%, #ddd 0 50%) 0 0 / 18px 18px; }
 .layer .info { font-size: 13px; color: #bbb; padding: 6px 16px 0; text-align: center; min-height: 22px; }
-/* Too many buttons for a narrow phone: each keeps its width and the bar scrolls
-   sideways; a fading edge tells where more are (fadeBars). */
-.layer .bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 8px;
-              padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
-              overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
-              scroll-snap-type: x proximity; scroll-padding-inline: 12px; }
-.layer .bar::-webkit-scrollbar { display: none; }
-.layer .bar.more-r { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
-.layer .bar.more-l { -webkit-mask-image: linear-gradient(to left, #000 82%, transparent); mask-image: linear-gradient(to left, #000 82%, transparent); }
-.layer .bar.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
-                            mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent); }
-.layer .bar button { padding: 0 12px; scroll-snap-align: start; }
+/* All buttons in sight: they share the width, a long word breaks into two lines. */
+.layer .bar { display: flex; gap: 6px; padding: 10px 10px calc(12px + env(safe-area-inset-bottom)); }
+.layer .bar button { padding: 4px; flex: 1 1 0; min-width: 0; line-height: 1.15; text-align: center; }
 .layer .bar button { background: rgba(255,255,255,.14); border: none; color: #fff; border-radius: 12px; min-height: 52px;
-                     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; }
+                     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; }
 .layer .bar button svg { width: 22px; height: 22px; }
 .layer .bar button.primary { background: var(--accent); color: #fff; }
 .layer .bar button:disabled { opacity: .4; }
@@ -341,12 +348,12 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .dropping #editPicture { outline: 2px dashed var(--accent); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) {
   .btn:not(:disabled):hover, .action:not(:disabled):hover, .model:not(:disabled):hover, .chips button:hover,
-  .job:hover, .tpl:hover, .pick label:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .job:hover, .tpl:hover, .pick label:hover, .pick .from:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 }
 @media (min-width: 1100px) and (pointer: fine) {
   .on-phone, .pick label.cam { display: none; }
   .on-desk { display: inline; }
-  .pick { grid-template-columns: 1fr; }
+  .pick { grid-auto-columns: auto; grid-template-columns: 1fr auto; } .pick .from { padding: 6px 22px; }
   body { padding-bottom: 0; }
   main { max-width: 1640px; display: grid; grid-template-columns: minmax(560px, 720px) minmax(0, 1fr); gap: 24px; align-items: start; }
   .col { container-type: inline-size; min-width: 0; }
@@ -368,7 +375,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   }
   .stage img, .stage video { max-height: calc(100dvh - 150px); }
   .layer.checking .stage img { max-height: 52dvh; }
-  .paint img { max-height: calc(100dvh - 170px); }
+  #painter .paint img { max-height: calc(100dvh - 200px); }
   .crop img { max-height: calc(100dvh - 190px); }
   .layer .bar, .found { width: 100%; max-width: 900px; margin: 0 auto; }
   .layer .bar { padding-bottom: 14px; }
@@ -416,6 +423,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
       <label class="cam"><input type="file" accept="image/*" capture="environment" data-slot="1">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
         Foto aufnehmen</label>
+      <button type="button" class="from hidden" data-pick="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9v10h16V9"/><path d="M3 4h18v5H3z"/><path d="M10 13h4"/></svg>Aus dem Archiv</button>
     </div>
     <div class="source hidden" id="source">
       <img id="sourceImg" alt="Ausgangsbild">
@@ -427,6 +435,8 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 
   <section class="card" id="editAction">
     <h2>Was soll passieren?</h2>
+    <div class="now hidden" id="actionNow"><div class="action" aria-pressed="true"><b id="nowLabel"></b><span id="nowHint"></span></div>
+      <button class="btn" id="actionOther" type="button">Andere Aktion</button></div>
     <div id="actions"></div>
     <div class="options">
       <div class="seg small" id="quality">
@@ -441,6 +451,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg><span class="on-phone">Galerie</span><span class="on-desk">Datei wählen oder hierher ziehen</span></label>
           <label class="cam"><input type="file" accept="image/*" capture="environment" data-slot="2">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Aufnehmen</label>
+          <button type="button" class="from hidden" data-pick="2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9v10h16V9"/><path d="M3 4h18v5H3z"/><path d="M10 13h4"/></svg>Archiv</button>
         </div>
         <div class="source small hidden" id="source2">
           <img id="source2Img" alt="Zweites Bild">
@@ -596,7 +607,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
       <span class="switch ok"><input type="checkbox" id="push"><i></i></span>
     </label>
   </div>
-  <p class="err" id="formErr"></p>
+  <p class="err" id="formErr" role="alert"></p>
   <div class="go"><button class="btn primary" id="goBtn" type="button" disabled>Bild wählen</button></div>
   </div>
 
@@ -607,9 +618,9 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   </section>
 </main>
 
-<div class="arch" id="archive" role="dialog" aria-modal="true">
+<div class="arch" id="archive" aria-label="Archiv" role="dialog" aria-modal="true">
   <div class="head">
-    <div class="labelrow"><h3 style="margin:0">Archiv</h3><button class="link" id="archiveClose" type="button">Schließen</button></div>
+    <div class="labelrow"><h3 style="margin:0" id="archTitle">Archiv</h3><button class="link" id="archiveClose" type="button">Schließen</button></div>
     <input type="search" id="archQ" placeholder="Suchen: z. B. Fee, Geburtstag, Animieren" autocomplete="off" enterkeyhint="search">
     <div class="chips" id="archTime">
       <button type="button" data-v="all" aria-pressed="true">Alle</button>
@@ -637,9 +648,9 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   <div class="body" id="archBody"></div>
 </div>
 
-<div class="layer" id="viewer" role="dialog" aria-modal="true">
+<div class="layer" id="viewer" aria-label="Ergebnis" role="dialog" aria-modal="true">
   <div class="top"><b id="vTitle"></b>
-    <span class="vnav hidden" id="vNav"><button type="button" id="vPrev" aria-label="Vorige Variante">‹</button><span id="vNum"></span><button type="button" id="vNext" aria-label="Nächste Variante">›</button><button type="button" class="keep" id="vKeep">Behalten</button></span>
+    <span class="vnav hidden" id="vNav"><button type="button" id="vPrev" aria-label="Vorige Variante">‹</button><span id="vNum"></span><button type="button" id="vNext" aria-label="Nächste Variante">›</button><button type="button" id="vAll">Alle zeigen</button><button type="button" class="keep" id="vKeep">Behalten</button></span>
     <button type="button" id="vStar" aria-label="Favorit">☆</button>
     <button type="button" id="vClose">Schließen</button></div>
   <div class="stage" id="stage"></div>
@@ -647,9 +658,9 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   <div class="found hidden" id="vFound"></div>
   <div class="bar" id="vBar">
     <button type="button" class="primary" id="vSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 19h14"/></svg>Sichern</button>
-    <button type="button" id="vCheck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4M11 9v4"/></svg>Fehler&nbsp;suchen</button>
+    <button type="button" id="vCheck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4M11 9v4"/></svg>Fehler suchen</button>
     <button type="button" class="primary hidden" id="vRepair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Reparieren</button>
-    <button type="button" id="vMore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Weiter&nbsp;bearbeiten</button>
+    <button type="button" id="vMore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Weiter bearbeiten</button>
     <button type="button" class="hidden" id="vSing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg>Foto singt es</button>
     <button type="button" class="hidden" id="vScore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg><span></span></button>
     <button type="button" id="vAgain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Nochmal</button>
@@ -657,7 +668,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   </div>
 </div>
 
-<div class="layer" id="painter" role="dialog" aria-modal="true">
+<div class="layer" id="painter" aria-label="Stelle markieren" role="dialog" aria-modal="true">
   <div class="top"><b>Stelle markieren</b><button type="button" id="pCancel">Abbrechen</button></div>
   <div class="stage" id="pStage"><div class="paint" id="pFrame"><img id="pImg" alt=""><canvas id="pCanvas"></canvas></div></div>
   <p class="painthint"><span class="on-phone">Zwei Finger: zoomen und verschieben</span><span class="on-desk">Mausrad: zoomen, rechte Maustaste: verschieben</span></p>
@@ -670,7 +681,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   </div>
 </div>
 
-<div class="layer" id="cropper" role="dialog" aria-modal="true">
+<div class="layer" id="cropper" aria-label="Zuschneiden und drehen" role="dialog" aria-modal="true">
   <div class="top"><b>Zuschneiden und drehen</b><button type="button" id="kCancel">Abbrechen</button></div>
   <div class="stage" id="kStage"><div class="crop" id="kWrap"><img id="kImg" alt=""><div class="kbox" id="kBox">
     <i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>
@@ -688,7 +699,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 </div>
 
 <div class="sheet-bg" id="sheetBg"></div>
-<div class="sheet" id="sheet">
+<div class="sheet" id="sheet" aria-label="ComfyUI" role="dialog" aria-modal="true">
   <h3>ComfyUI</h3>
   <p id="sheetText"></p>
   <button class="btn primary" id="sheetStart" type="button">Starten</button>
@@ -698,7 +709,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 </div>
 
 <div class="sheet-bg" id="tplBg"></div>
-<div class="sheet tall" id="tplSheet" role="dialog" aria-modal="true">
+<div class="sheet tall" id="tplSheet" aria-label="Vorlagen" role="dialog" aria-modal="true">
   <div class="tplhead">
     <div class="labelrow"><h3 style="margin:0">Vorlagen</h3><button class="link" id="tplClose" type="button">Schließen</button></div>
     <input type="search" id="tplSearch" placeholder="Suchen: z. B. Sonne, Schnee, Kabel, Lächeln" autocomplete="off" enterkeyhint="search">
@@ -711,7 +722,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 </div>
 
 <div class="sheet-bg" id="scoreBg"></div>
-<div class="sheet tall" id="scoreSheet" role="dialog" aria-modal="true">
+<div class="sheet tall" id="scoreSheet" aria-labelledby="scoreTitle" role="dialog" aria-modal="true">
   <div class="tplhead">
     <div class="labelrow"><h3 style="margin:0" id="scoreTitle"></h3><button class="link" id="scoreClose" type="button">Schließen</button></div>
     <audio id="scorePlayer" controls preload="none"></audio>
@@ -727,7 +738,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   </div>
 </div>
 <div class="sheet-bg" id="saveBg"></div>
-<div class="sheet" id="saveSheet" role="dialog" aria-modal="true">
+<div class="sheet" id="saveSheet" aria-label="Als Vorlage speichern" role="dialog" aria-modal="true">
   <h3>Als Vorlage speichern</h3>
   <p id="saveInfo"></p>
   <input id="saveTitle" maxlength="60" placeholder="Titel" autocomplete="off" enterkeyhint="done">
@@ -736,7 +747,8 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   <button class="btn" id="saveCancel" type="button">Abbrechen</button>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="sr" id="live" aria-live="polite"></div>
 
 <script>
 "use strict";
@@ -820,7 +832,9 @@ const EN = {
   "z. B. Hallo Oma, alles Gute zum Geburtstag! Wir haben dich ganz doll lieb.": "e.g. Hi Grandma, happy birthday! We love you so much.", "Länge": "Length",
   "Varianten – jede mit anderem Zufall, die beste behalten": "Variants – each with another seed, keep the best",
   "Wo soll mehr Bild hin?": "Where should more picture go?", "Links und rechts": "Left and right", "Oben und unten": "Top and bottom",
-  "Nur oben": "Top only", "Rundum": "All round", "Stelle": "Spot", "Stelle (optional) – dann ändert sich nur dort etwas": "Spot (optional) – then nothing changes elsewhere", "Ohne Markierung": "Without marking",
+  "Nur oben": "Top only", "Rundum": "All round", "Andere Aktion": "Other action", "Alle zeigen": "Show all", "Einzeln zeigen": "Show one", "Variante {n}": "Variant {n}", "Antippen öffnet das Ergebnis groß.": "Tap one to open it large.",
+  "Aus dem Archiv": "From the archive", "Bild auswählen": "Choose a picture",
+  "Stelle": "Spot", "Stelle (optional) – dann ändert sich nur dort etwas": "Spot (optional) – then nothing changes elsewhere", "Ohne Markierung": "Without marking",
   "Malen": "Paint", "Radieren": "Erase", "Zwei Finger: zoomen und verschieben": "Two fingers: zoom and move", "Mausrad: zoomen, rechte Maustaste: verschieben": "Wheel: zoom, right button: move", "Mit dem Finger markieren": "Mark it with a finger", "Mit der Maus markieren": "Mark it with the mouse",
   "Datei wählen oder hierher ziehen": "Choose a file or drop it here",
   "Speichern": "Save", "Vorlagen": "Templates", "Bild erzeugen": "Create a picture",
@@ -1055,7 +1069,11 @@ async function loadActions() {
     b.querySelector("b").textContent = a.label;
     b.querySelector("span").textContent = a.available === false ? t("Modell fehlt in ComfyUI") : a.hint;
     b.disabled = a.available === false;
-    b.onclick = () => chooseAction(a.id);
+    b.onclick = () => {
+      chooseAction(a.id); showActions(false); $("actionOther").focus({ preventScroll: true });
+      const top = $("editAction").getBoundingClientRect().top;         // its settings are now right below
+      if (top < 70) window.scrollTo({ top: top + window.scrollY - 70 });
+    };
     (grids[a.group] || box).appendChild(b);
   }
   modelCards("editModels", S.editModels, (m) => { S.editModel = m.id; store("editModel", m.id); renderEdit(); });
@@ -1066,6 +1084,7 @@ async function loadActions() {
     b.onclick = () => { S.aspect = a; store("aspect", a); renderGen(); };
     as.appendChild(b);
   }
+  showActions(S.listing ?? !recall("action"));             // chosen before: its settings first
   chooseAction(S.action || recall("action") || "colorize", true);
   renderGen();
   loadMusic(r.music);
@@ -1140,6 +1159,9 @@ function settle(list, current) {
 }
 
 // ── Bearbeiten ───────────────────────────────────────────
+// All actions, or only the chosen one: they fill two screens of a phone, and
+// the settings come after them.
+function showActions(on) { S.listing = on; show("actions", on); show("actionNow", !on); }
 const D = { texts: {}, kept: [], ready: false };     // see "what was typed and chosen, kept"
 function chooseAction(id, quiet) {
   const a = S.actions.find((x) => x.id === id && x.available !== false) || S.actions.find((x) => x.available !== false);
@@ -1157,6 +1179,7 @@ function renderEdit() {
   const a = S.actions.find((x) => x.id === S.action);
   if (!a) { renderGo(); return; }
   for (const b of $("actions").querySelectorAll(".action")) b.setAttribute("aria-pressed", String(b.dataset.id === a.id));
+  $("nowLabel").textContent = a.label; $("nowHint").textContent = a.hint;
   show("keepWrap", a.keep && a.keep_available !== false); press("keep", "v", S.keep);
   show("stylesWrap", a.styles); press("styles", "v", S.style);
   // Singen lassen: the song is made here, not recorded; one for the other does not carry over
@@ -1463,7 +1486,7 @@ async function singIt() {
     const r = await fetch(`${API}/jobs/${job.id}/result`);
     if (!r.ok) throw new Error(t("Fehler {n}", { n: r.status }));
     const blob = await r.blob();
-    setMode("edit"); chooseAction("sing", true); S.batch = null;
+    setMode("edit"); chooseAction("sing", true); showActions(false); S.batch = null;
     await setVoice(blob, "lied.mp3", true);
     $("lyrics").value = m.lyrics || ""; E.before.lyrics = null; $("text").value = "";
     if (S.songStyles.some(([k]) => k === m.style)) S.songStyle = m.style;
@@ -1771,7 +1794,7 @@ async function openTemplates(from) {
   $("tplSheet").classList.add("on"); $("tplBg").classList.add("on");
 }
 
-function closeTemplates() { $("tplSheet").classList.remove("on"); $("tplBg").classList.remove("on"); }
+function closeTemplates() { $("tplSheet").classList.remove("on"); $("tplBg").classList.remove("on"); syncLayers(); }
 
 function renderTemplates() {
   const here = T.from === "generate" ? "generate" : S.action;
@@ -1812,7 +1835,7 @@ function useTemplate(p) {
   else {
     const a = S.actions.find((x) => x.id === p.action);
     if (!a || a.available === false) { toast(t("Diese Aktion ist gerade nicht verfügbar.")); return; }
-    setMode("edit"); chooseAction(p.action); field = $("text");
+    setMode("edit"); chooseAction(p.action); showActions(false); field = $("text");
   }
   // what the template sets besides the text: Erweitern's sides, a style, Form behalten
   const o = p.options || {};
@@ -2267,11 +2290,20 @@ async function go() {
 
 // ── jobs ─────────────────────────────────────────────────
 async function refreshJobs() {
+  const before = S.jobs;
   try { S.jobs = await api("/jobs", { onHeaders: (h) => { S.total = Number(h.get("X-Darkroom-Total")) || 0; } }); } catch (e) { return; }
+  for (const j of S.jobs) {                        // told to a screen reader
+    const b = before.find((x) => x.id === j.id);
+    if (b && b.state !== j.state && (j.state === "done" || j.state === "failed")) $("live").textContent = j.label + ": " + stateText(j);
+  }
   renderJobs();
   if (S.viewing) {
     const j = S.jobs.find((x) => x.id === S.viewing.id);
-    if (j && j.state !== S.viewing.state) openViewer(j.id);
+    if (j && S.viewing.all) {
+      const now = knownJobs().filter((x) => (j.group ? x.group === j.group : x.chain === j.chain))
+        .sort((x, y) => (j.group ? x.variant - y.variant : x.step - y.step)).map((x) => x.state).join();
+      if (now !== S.viewing.states) openViewer(j.id, true);
+    } else if (j && j.state !== S.viewing.state) openViewer(j.id);
     else if (j) updateWaiting(j);
   }
   const running = S.jobs.filter((j) => j.state === "running" || j.state === "queued").length;
@@ -2300,6 +2332,7 @@ function knownJobs() { return S.jobs.concat(A.items.filter((a) => !S.jobs.some((
 
 function renderJobs() {
   show("archiveOpen", S.total > 0);
+  for (const b of document.querySelectorAll("[data-pick]")) b.classList.toggle("hidden", !S.total);
   $("archiveOpen").textContent = t("Archiv · {n}", { n: S.total });
   const box = $("jobs");
   const list = S.starsOnly ? S.jobs.filter((j) => j.star) : S.jobs;
@@ -2310,10 +2343,11 @@ function renderJobs() {
     box.firstChild.textContent = t(S.starsOnly ? "Noch keine Favoriten – im Ergebnis ☆ antippen." : "Noch nichts bearbeitet.");
     return;
   }
+  const held = box.contains(document.activeElement) && document.activeElement.dataset.id;   // drawn anew every poll
   box.innerHTML = "";
   for (const j of list) {
     const b = document.createElement("button");
-    b.type = "button"; b.className = "job";
+    b.type = "button"; b.className = "job"; b.dataset.id = j.id;
     let thumb;
     if (j.after && j.state === "queued") {                     // a recipe's step: its picture comes later
       thumb = document.createElement("div"); thumb.className = "ph"; thumb.textContent = "⋯";
@@ -2337,14 +2371,15 @@ function renderJobs() {
     b.append(thumb, meta, st);
     b.onclick = () => openViewer(j.id);
     box.appendChild(b);
+    if (held === j.id) b.focus({ preventScroll: true });
   }
 }
 
 // ── viewer ───────────────────────────────────────────────
-function openViewer(id) {
+function openViewer(id, all) {
   const job = jobById(id);
   if (!job) return;
-  S.viewing = { id, state: job.state };
+  S.viewing = { id, state: job.state, all: !!all };
   if (location.hash !== "#job=" + id) history.replaceState(history.state, "", "#job=" + id);
   $("viewer").classList.add("on");
   document.body.style.overflow = "hidden";
@@ -2352,13 +2387,12 @@ function openViewer(id) {
   const stage = $("stage"); stage.innerHTML = ""; stage.classList.remove("zoomed");
   stage.onpointerdown = stage.onpointermove = stage.onpointerup = stage.onpointercancel = stage.onwheel = null;
   const done = job.state === "done";
-  for (const b of $("vBar").children) b.style.visibility = done || b.id === "vDelete" || b.id === "vAgain" ? "" : "hidden";
-  $("vBar").scrollLeft = 0;
+  for (const b of $("vBar").children) b.style.display = done || b.id === "vDelete" || b.id === "vAgain" ? "" : "none";
   show("vAgain", job.action === "generate" || !!job.music || S.actions.some((x) => x.id === job.action));
   show("vSing", done && !!job.music && !!job.music.lyrics && S.actions.some((x) => x.id === "sing" && x.available !== false));
   show("vScore", done && !!(job.music || job.video));
   $("vScore").querySelector("span").textContent = t(job.music ? "Unter ein Video legen" : job.score ? "Andere Musik" : "Musik dazu");
-  if (job.video || job.music) $("vMore").style.visibility = "hidden";        // a clip is no picture to edit on
+  if (job.video || job.music) $("vMore").style.display = "none";        // a clip is no picture to edit on
   // Fehler suchen: for every picture a model made or changed — not a clip, not a check, not one cut out
   const checkable = done && !job.video && !job.music && !job.png && job.action !== "check";
   const checked = done && job.action === "check";
@@ -2377,8 +2411,17 @@ function openViewer(id) {
     $("vNum").textContent = t(job.chain ? "Schritt {n} von {m}" : "{n} von {m}", { n: i + 1, m: sib.length });
     $("vPrev").onclick = () => openViewer(sib[(i + sib.length - 1) % sib.length].id);
     $("vNext").onclick = () => openViewer(sib[(i + 1) % sib.length].id);
-    $("vKeep").style.display = done && job.group ? "" : "none";
+    $("vKeep").style.display = done && job.group && !all ? "" : "none";
+    for (const b of [$("vPrev"), $("vNext"), $("vNum")]) b.style.display = all ? "none" : "";
+    $("vAll").textContent = t(all ? "Einzeln zeigen" : "Alle zeigen");
+    $("vAll").onclick = () => openViewer(id, !all);
     $("vKeep").textContent = t("Behalten");
+  }
+  show("vBar", !all); $("vStar").style.display = all ? "none" : "";
+  if (all && sib.length > 1) {
+    S.viewing.states = sib.map((x) => x.state).join();
+    showAll(sib); $("vInfo").textContent = t("Antippen öffnet das Ergebnis groß.");
+    return;
   }
   if (checked) showChecked(job);
   else if (done && job.music) showMusic(job);
@@ -2678,7 +2721,7 @@ async function save() {
 function continueWith() {
   const job = jobById(S.viewing.id);
   setSource({ from: job.id, url: `${API}/jobs/${job.id}/result`, w: job.result_size && job.result_size[0], h: job.result_size && job.result_size[1] });
-  setMode("edit");
+  setMode("edit"); showActions(true);
   D.texts = {}; $("text").value = ""; E.before.edit = null; updateSave();     // the wishes were for the step before
   closeViewer(); window.scrollTo({ top: 0, behavior: "smooth" });
   toast(t("Ergebnis ist jetzt das Ausgangsbild – nächste Aktion wählen."));
@@ -2719,7 +2762,7 @@ async function runAgain() {
         const b2 = await fetchBlob("input2");
         setSource2({ blob: b2, url: URL.createObjectURL(b2) });
       }
-      setMode("edit"); chooseAction(job.action, true);
+      setMode("edit"); chooseAction(job.action, true); showActions(false);
       $("text").value = job.text || ""; E.before.edit = null;
       S.quality = job.quality === "best" ? "best" : "fast";
       if (a.models && S.editModels.some((m) => m.id === job.choice)) S.editModel = job.choice;
@@ -2775,8 +2818,37 @@ async function toggleStar() {
   } catch (e) { toast(e.message); }
 }
 
-async function keepVariant() {
-  const id = S.viewing.id;
+// The variants of one request, or a recipe's steps, side by side.
+function showAll(sib) {
+  const box = document.createElement("div"); box.className = "tiles";
+  const [w, h] = (sib.find((x) => x.result_size) || {}).result_size || [1, 1];
+  box.style.setProperty("--cols", innerWidth >= 900 ? sib.length : sib[0].music || w > h ? 1 : 2);
+  for (const j of sib) {
+    const f = document.createElement("figure"), open = document.createElement("button"), cap = document.createElement("figcaption");
+    const name = j.group ? t("Variante {n}", { n: j.variant }) : j.label;
+    open.type = "button"; open.className = "open"; open.setAttribute("aria-label", name); open.onclick = () => openViewer(j.id);
+    const src = `${API}/jobs/${j.id}/result`;
+    let pic;
+    if (j.state === "done" && j.video) {
+      pic = document.createElement("video"); pic.src = src; pic.poster = `${API}/jobs/${j.id}/poster`;
+      pic.muted = pic.loop = pic.playsInline = pic.autoplay = true;
+    } else if (j.state === "done" && !j.music) { pic = document.createElement("img"); pic.src = src; pic.alt = ""; }
+    else { pic = document.createElement("div"); pic.className = "ph"; pic.textContent = j.music ? "♪" : "⋯"; }
+    open.appendChild(pic); f.appendChild(open);
+    if (j.state === "done" && j.music) { const a = document.createElement("audio"); a.controls = true; a.preload = "none"; a.src = src; f.appendChild(a); }
+    const words = document.createElement("span"); words.textContent = (j.star ? "★ " : "") + name + (j.state === "done" ? "" : " · " + stateText(j));
+    cap.appendChild(words);
+    if (j.group && j.state === "done") {
+      const k = document.createElement("button"); k.type = "button"; k.textContent = t("Behalten"); k.onclick = () => keepVariant(j.id); cap.appendChild(k);
+    }
+    f.appendChild(cap); box.appendChild(f);
+  }
+  // one song at a time
+  box.addEventListener("play", (e) => { for (const a of box.querySelectorAll("audio")) if (a !== e.target) a.pause(); }, true);
+  $("stage").appendChild(box);
+}
+
+async function keepVariant(id) {
   if (confirmDelete.keep !== id) {
     confirmDelete.keep = id; toast(t("Nochmal tippen: diese behalten, die anderen Varianten löschen"));
     setTimeout(() => { confirmDelete.keep = null; }, 3000); return;
@@ -2830,7 +2902,7 @@ async function loadArchive(more) {
   const q = new URLSearchParams({ offset: more ? A.items.length : 0, limit: 60 });
   const text = $("archQ").value.trim();
   const [since, until] = archiveSpan();
-  for (const [k, v] of [["q", text], ["kind", A.kind], ["star", A.star ? "1" : ""], ["failed", A.failed ? "1" : ""],
+  for (const [k, v] of [["q", text], ["kind", A.pick ? "" : A.kind], ["pick", A.pick ? "1" : ""], ["star", A.star ? "1" : ""], ["failed", A.failed ? "1" : ""],
                         ["action", A.actions.join(",")], ["since", since], ["until", until]]) if (v) q.set(k, v);
   const seq = ++A.seq;
   let r;
@@ -2880,7 +2952,12 @@ function renderArchive() {
     const cap = document.createElement("span"); cap.className = "cap";
     cap.textContent = j.label + " · " + new Date(j.created * 1000).toLocaleDateString(locale, { day: "2-digit", month: "2-digit" });
     c.title = wordsOf(j) || j.label; c.appendChild(cap);
-    c.onclick = () => openViewer(j.id);
+    c.onclick = () => {
+      if (!A.pick) return openViewer(j.id);
+      const src = { from: j.id, url: `${API}/jobs/${j.id}/result`, w: j.result_size && j.result_size[0], h: j.result_size && j.result_size[1] };
+      if (A.pick === 2) setSource2(src); else setSource(src);
+      closeArchive();
+    };
     grid.appendChild(c);
   }
   if (A.items.length < A.total) {
@@ -2888,8 +2965,15 @@ function renderArchive() {
     more.textContent = t("Mehr laden"); more.onclick = () => { more.disabled = true; loadArchive(true); }; body.appendChild(more);
   }
 }
-function openArchive() { $("archive").classList.add("on"); document.body.style.overflow = "hidden"; loadArchive(false); }
-function closeArchive() { $("archive").classList.remove("on"); document.body.style.overflow = ""; }
+// `pick`: a picture is chosen there, as the photo (1) or the second one (2).
+function openArchive(pick) {
+  A.pick = pick || 0;
+  if (A.pick) { A.actions = []; A.failed = false; }
+  $("archTitle").textContent = t(A.pick ? "Bild auswählen" : "Archiv");
+  for (const b of $("archKind").children) b.classList.toggle("hidden", !!A.pick && b.dataset.f !== "star");
+  $("archBody").replaceChildren(); $("archive").classList.add("on"); document.body.style.overflow = "hidden"; loadArchive(false);
+}
+function closeArchive() { if (A.pick) A.actions = []; A.pick = 0; $("archive").classList.remove("on"); document.body.style.overflow = ""; }
 
 // ── notifications ────────────────────────────────────────
 // Web Push: the service worker shows what the server sends when a job ends.
@@ -3073,6 +3157,7 @@ for (const b of $("genQuality").children) b.onclick = () => { S.genQuality = b.d
 $("unc").onchange = (e) => setUnc(e.target.checked);
 $("push").onchange = (e) => setPush(e.target.checked);
 $("maskBtn").onclick = openPainter;
+$("actionOther").onclick = () => { showActions(true); $("actions").querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); };
 $("maskOff").onclick = () => { S.mask = null; P.strokes = []; P.base = null; renderEdit(); };
 $("sourceCrop").onclick = openCropper;
 $("kAngle").oninput = () => setAngle(Number($("kAngle").value), true);
@@ -3101,10 +3186,11 @@ $("vAgain").onclick = runAgain;
 $("vCheck").onclick = checkPicture;
 $("vRepair").onclick = repairPicture;
 $("vDelete").onclick = removeJob;
-$("vKeep").onclick = keepVariant;
+$("vKeep").onclick = () => keepVariant(S.viewing.id);
 $("vStar").onclick = toggleStar;
 $("starFilter").onclick = () => { S.starsOnly = !S.starsOnly; renderJobs(); };
-$("archiveOpen").onclick = openArchive;
+$("archiveOpen").onclick = () => openArchive();
+for (const b of document.querySelectorAll("[data-pick]")) b.onclick = () => openArchive(Number(b.dataset.pick));
 $("archiveClose").onclick = closeArchive;
 let archTyping = 0;
 $("archQ").addEventListener("input", () => { clearTimeout(archTyping); archTyping = setTimeout(() => loadArchive(false), 300); });
@@ -3143,20 +3229,6 @@ document.addEventListener("paste", (e) => {
   e.preventDefault(); takePictures(files, 1);
 });
 // ← → in the viewer: the result before or after in the list it was opened from
-// A bar wider than the screen scrolls; the edge fades where more buttons are.
-function fadeBar(bar) {
-  const rest = bar.scrollWidth - bar.clientWidth - bar.scrollLeft;
-  bar.classList.toggle("more-r", rest > 4);
-  bar.classList.toggle("more-l", bar.scrollLeft > 4);
-}
-for (const bar of document.querySelectorAll(".layer .bar")) {
-  const fade = () => fadeBar(bar);
-  bar.addEventListener("scroll", fade, { passive: true });
-  new ResizeObserver(fade).observe(bar);                       // also when its layer opens
-  new MutationObserver(fade).observe(bar, { attributes: true, subtree: true, childList: true,
-                                            attributeFilter: ["class", "style"] });
-}
-
 function stepViewer(d) {
   const list = archiveOn() ? A.items : S.starsOnly ? S.jobs.filter((j) => j.star) : S.jobs;
   const i = list.findIndex((x) => x.id === S.viewing.id);
@@ -3194,7 +3266,30 @@ window.addEventListener("popstate", () => {
   else if (!/^#(job|share)=/.test(location.hash)) closeTop();     // a link to a job: hashchange opens it
   syncHistory();
 });
-{ const seen = new MutationObserver(syncHistory);
+
+// Keyboard and screen reader: only what lies on top can be reached; opened, it
+// gets the focus, closed, the focus goes back to where it was.
+const LAYERS = { open: [], from: {} };
+function syncLayers() {
+  const open = CLOSERS.map(([id]) => id).filter((id) => $(id).classList.contains("on"));      // topmost first
+  const was = document.activeElement;
+  for (const id of open) if (!LAYERS.open.includes(id)) LAYERS.from[id] = was;
+  const shut = LAYERS.open.filter((id) => !open.includes(id));
+  const opened = open.some((id) => !LAYERS.open.includes(id));
+  LAYERS.open = open;
+  for (const el of [document.querySelector("header"), document.querySelector("main"), ...CLOSERS.map(([id]) => $(id))])
+    el.inert = open.length > 0 && el.id !== open[0];
+  if (opened) {
+    const top = $(open[0]); top.tabIndex = -1;
+    if (!top.contains(document.activeElement)) top.focus({ preventScroll: true });
+  } else if (shut.length) {
+    const to = LAYERS.from[shut[shut.length - 1]], now = document.activeElement;
+    if (!to || (now && now !== document.body && !shut.some((id) => $(id).contains(now)))) return;
+    const again = to.isConnected ? to : to.dataset.id && document.querySelector(`[data-id="${to.dataset.id}"]`);
+    if (again && !again.matches("textarea, input")) again.focus({ preventScroll: true });      // no keyboard popping up
+  }
+}
+{ const seen = new MutationObserver(() => { syncLayers(); syncHistory(); });
   for (const [id] of CLOSERS) seen.observe($(id), { attributes: true, attributeFilter: ["class"] }); }
 
 // ── what was typed and chosen, kept ──────────────────────

@@ -931,6 +931,7 @@ class Darkroom(unittest.TestCase):
         self.assertEqual({f["id"]: f["n"] for f in r["actions"]}, {"edit": 1, "animate": 1})   # counts under the other filters
         self.assertEqual(ids(kind="video", since=1500, until=5000)[0], [made[0]])
         self.assertEqual(ids(failed=1)[0], [made[2]])
+        self.assertEqual(ids(pick=1)[0], [made[1]])                       # to go on from: done pictures, no clips
         self.assertEqual(ids(q="singen")[0], [made[3]])                   # the action's name is searched too
         got, r = ids(limit=1, offset=1, since=1500)
         self.assertEqual((got, r["total"]), ([made[2]], 4))
