@@ -1999,6 +1999,83 @@ class Darkroom(unittest.TestCase):
         for bad in ({"video": "20260101-000000-bbbbbb"}, {"music": "20260101-000000-aaaaaa"}, {"mix": "x"}, {"video": "../x"}):
             self.assertEqual(ask(**bad).status_code, 400, bad)
 
+    def test_clips_go_on_are_joined_and_come_from_outside(self):
+        import subprocess
+        from unittest import mock
+        from PIL import Image
+
+        def film(name, size, seconds, hz, *more, rate=24):
+            path = Path(self.tmp.name) / name
+            sound = ["-f", "lavfi", "-i", f"sine=frequency={hz}:duration={seconds}"] if hz else []
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size={size}:rate={rate}:duration={seconds}",
+                            *sound, *more, str(path)], check=True)
+            return path.read_bytes()
+
+        def up(name, data, **form):
+            return self.post(action="own", file=(io.BytesIO(data), name), **form)
+        client = darkroom.app.test_client()
+        r = up("Mein Urlaub.mov", film("a.mov", "160x120", 2, 300, "-metadata", "location=+48.1+011.5/"))
+        self.assertEqual(r.status_code, 200, r.get_json())
+        a = r.get_json()[0]
+        self.assertEqual((a["label"], a["text"], a["video"], a["seconds"], a["result_size"]), ("Eigenes Video", "Mein Urlaub", True, 2, [160, 120]))
+        d = darkroom.job_path(a["id"])
+        self.assertEqual(sorted(f.name for f in d.iterdir()), ["job.json", "result.mp4", "result.poster.jpg"])      # the upload itself is gone
+        self.assertNotIn(b"+48.1", (d / "result.mp4").read_bytes())
+        # it goes on from its last picture
+        last = Image.open(io.BytesIO(client.get(f"/darkroom/api/jobs/{a['id']}/last").data))
+        self.assertEqual(last.size, (160, 120))
+        b = self.post(**{"action": "animate", "text": "x", "from": a["id"], "seconds": "3"}).get_json()[0]
+        self.assertEqual((b["continues"], b["input_size"]), (a["id"], [160, 120]))
+        again = self.post(action="animate", text="x", image=self.jpeg(64, 64), continues=a["id"]).get_json()[0]
+        self.assertEqual(again["continues"], a["id"])                      # Nochmal
+        while not darkroom._queue.empty():
+            darkroom._queue.get_nowait()
+        (darkroom.job_path(b["id"]) / "result.mp4").write_bytes(film("b.mp4", "160x120", 1, 900))
+        darkroom.update_job(b["id"], state="done", seconds=1)
+        c = up("hoch.webm", film("c.webm", "120x160", 1, 0, rate=30), want="video").get_json()[0]      # another shape and rate, no sound
+        r = self.post(action="join", videos=",".join((a["id"], b["id"], c["id"])))
+        self.assertEqual(r.status_code, 200, r.get_json())
+        j = r.get_json()[0]
+        path = darkroom.job_path(j["id"]) / "result.mp4"
+        seen = darkroom.probe(path)
+        self.assertEqual((j["seconds"], j["result_size"], j["joined"]), (4, [160, 120], [a["id"], b["id"], c["id"]]))
+        self.assertEqual(int(seen["video"]["nb_frames"]), 48 + 23 + 24)    # the repeated picture left out
+        self.assertAlmostEqual(float(seen["audio"]["duration"]), 95 / 24, delta=0.05)
+
+        def level(hz, at):
+            r = subprocess.run(["ffmpeg", "-hide_banner", "-ss", str(at), "-t", "0.4", "-i", str(path),
+                                "-af", f"bandpass=f={hz}:w=60,volumedetect", "-f", "null", "-"], capture_output=True, text=True)
+            return float(re.search(r"mean_volume: (-?[\d.]+)", r.stderr)[1])
+        self.assertGreater(level(300, 1.5), level(300, 2.3) + 15)          # each picture keeps its sound
+        self.assertGreater(level(900, 2.3), level(900, 1.5) + 15)
+        self.assertLess(level(900, 3.3), -60)
+        # music: from a sound file, or a video's sound; then under a clip like any piece
+        for name, data in (("lied.mp3", film("l.mp3", "16x16", 2, 500, "-map", "1:a")), ("clip.mp4", film("d.mp4", "64x64", 2, 500))):
+            m = up(name, data, want="music").get_json()[0]
+            self.assertEqual((m["label"], m["music"], m["seconds"], m.get("video")), ("Eigene Musik", {"kind": "own"}, 2, None), name)
+            self.assertEqual(client.get(f"/darkroom/api/jobs/{m['id']}/result?format=ogg").status_code, 200)
+            self.assertEqual(self.post(action="score", video=j["id"], music=m["id"], mix="under").status_code, 200)
+        # HDR: its white (HLG 75 %) comes out bright, its colours in range
+        hdr = self.tmp.name + "/hdr.mkv"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0xBFBFBF:size=64x64:rate=24:duration=1", "-vf",
+                        "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc", "-c:v", "ffv1", hdr], check=True)
+        h = up("hdr.mkv", Path(hdr).read_bytes()).get_json()[0]
+        white = Image.open(io.BytesIO(client.get(f"/darkroom/api/jobs/{h['id']}/last").data)).convert("L").getpixel((32, 32))
+        self.assertGreater(white, 200); self.assertLess(white, 250)
+        # what it does not take
+        before = len(darkroom.all_jobs())
+        playlist = f"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n{path}\n#EXT-X-ENDLIST\n".encode()
+        listed = f"ffconcat version 1.0\nfile '{path}'\n".encode()
+        for name, data, form in (("x.mp4", b"no film", {}), ("x.jpg", self.jpeg(64, 64), {}), ("x.m3u8", playlist, {}),
+                                 ("x.mp4", playlist, {}), ("x.mp4", listed, {}), ("l.mp3", film("l2.mp3", "16x16", 1, 500, "-map", "1:a"), {"want": "video"})):
+            self.assertEqual(up(name, data, **form).status_code, 400, name)
+        with mock.patch.object(darkroom, "OWN_VIDEO_MAX", 0.5), mock.patch.object(darkroom, "probe", return_value={"video": {"x": 1}, "audio": None, "seconds": 9}):
+            self.assertEqual(up("x.mp4", b"x").status_code, 400)           # too long
+        for bad in ("", a["id"], f"{a['id']},../x", f"{a['id']},{m['id']}"):
+            self.assertEqual(self.post(action="join", videos=bad).status_code, 400, bad)
+        self.assertEqual(len(darkroom.all_jobs()), before)                 # and nothing left behind
+        self.assertEqual(client.get(f"/darkroom/api/jobs/{m['id']}/last").status_code, 404)
+
     def test_music_refuses_what_it_cannot_make(self):
         for form in ({"model": "song", "style": "pop"}, {"model": "song", "lyrics": "la"}, {"model": "nope"},
                      {"model": "instrumental"}, {"model": "instrumental", "category": "sfx", "style": "film"},

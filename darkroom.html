@@ -207,6 +207,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .layer .bar button { background: rgba(255,255,255,.14); border: none; color: #fff; border-radius: 12px; min-height: 52px;
                      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12.5px; }
 .layer .bar button svg { width: 22px; height: 22px; }
+@media (max-width: 899px) { .layer .bar.many { flex-wrap: wrap; } .layer .bar.many button { flex: 1 1 30%; } }
 .layer .bar button.primary { background: var(--accent); color: #fff; }
 .layer .bar button:disabled { opacity: .4; }
 .waiting .cancel { margin-top: 18px; background: rgba(255,255,255,.14); border: none; color: #fff; border-radius: 999px;
@@ -304,7 +305,8 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .wave { background: hsl(var(--hue, 210) 42% 40%); display: flex; align-items: center; justify-content: center; }
 .arch .cell .wave { width: 100%; height: 100%; }
 .arch .cell .wave img, .job .wave img { width: 100%; height: 55%; object-fit: fill; background: none; border-radius: 0; opacity: .9; aspect-ratio: auto; }
-.job .ph.wave { overflow: hidden; }
+.job .ph.wave, .tpl.media .ph.wave { overflow: hidden; background: hsl(var(--hue, 210) 42% 40%); color: #fff; }
+.tpl.media .ph.wave img { width: 100%; height: 55%; object-fit: fill; background: none; border-radius: 0; opacity: .9; }
 .arch .cell.sel { outline: 3px solid var(--accent); outline-offset: -3px; }
 .arch .cell.sel::after { content: "✓"; position: absolute; right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font: 700 15px/26px system-ui; }
 .arch .cell.sel .mark { display: none; }
@@ -341,8 +343,14 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .tpl.media b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .tpl.media img, .tpl.media .ph { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 9px; background: var(--bg);
   display: grid; place-items: center; font-size: 22px; margin: 0; }
-#scoreBg { z-index: 60; } #scoreSheet { z-index: 61; }      /* opened over the viewer */
+#scoreBg, #joinBg { z-index: 60; } #scoreSheet, #joinSheet { z-index: 61; }      /* opened over the viewer */
 #scorePlayer { width: 100%; height: 44px; }
+.link.own { display: inline-flex; align-items: center; min-height: 40px; align-self: flex-start; cursor: pointer; }
+.link.own input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.link.own:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.link.own.busy { opacity: .5; pointer-events: none; }
+.tpl.media .num { flex: none; width: 26px; height: 26px; border-radius: 50%; margin: 0; background: var(--accent); color: #fff; font: 700 14px/26px system-ui; text-align: center; }
+.tpl.media .num:empty { visibility: hidden; }
 .scorefoot { padding: 10px 0 calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .scorefoot .err { margin: 6px 0 0; min-height: 0; }
 .tpl b { display: block; font-size: 15px; }
@@ -632,6 +640,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
     <div class="labelrow"><h2>Verlauf</h2><button class="link" type="button" id="starFilter" aria-pressed="false">☆ Favoriten</button></div>
     <div class="jobs" id="jobs"><p class="empty">Noch nichts bearbeitet.</p></div>
     <button class="btn hidden" type="button" id="archiveOpen">Archiv</button>
+    <label class="link own">＋ Eigenes Video oder Musik hochladen<input type="file" accept="video/*,audio/*" id="ownFile"></label>
   </section>
 </main>
 
@@ -687,6 +696,8 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
     <button type="button" id="vMore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Weiter bearbeiten</button>
     <button type="button" class="hidden" id="vSing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg>Foto singt es</button>
     <button type="button" class="hidden" id="vScore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg><span></span></button>
+    <button type="button" class="hidden" id="vGoOn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5v14l9-7zM18 5v14"/></svg>Fortsetzen</button>
+    <button type="button" class="hidden" id="vJoin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="7" height="10" rx="1"/><rect x="14" y="7" width="7" height="10" rx="1"/><path d="M10 12h4"/></svg>Anhängen</button>
     <button type="button" id="vAgain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Nochmal</button>
     <button type="button" id="vDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>Löschen</button>
   </div>
@@ -745,10 +756,24 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   <div class="tpllist" id="tplList"></div>
 </div>
 
+<div class="sheet-bg" id="joinBg"></div>
+<div class="sheet tall" id="joinSheet" aria-labelledby="joinTitle" role="dialog" aria-modal="true">
+  <div class="tplhead">
+    <div class="labelrow"><h3 style="margin:0" id="joinTitle">Aneinanderhängen</h3><button class="link" id="joinClose" type="button">Schließen</button></div>
+    <p style="margin:0">In der Reihenfolge antippen, in der sie laufen sollen.</p>
+    <label class="link own">＋ Eigenes Video<input type="file" accept="video/*" id="joinFile"></label>
+  </div>
+  <div class="tpllist" id="joinList"></div>
+  <div class="scorefoot">
+    <p class="err" id="joinErr" role="alert"></p>
+    <button class="btn primary" id="joinOk" type="button">Aneinanderhängen</button>
+  </div>
+</div>
 <div class="sheet-bg" id="scoreBg"></div>
 <div class="sheet tall" id="scoreSheet" aria-labelledby="scoreTitle" role="dialog" aria-modal="true">
   <div class="tplhead">
     <div class="labelrow"><h3 style="margin:0" id="scoreTitle"></h3><button class="link" id="scoreClose" type="button">Schließen</button></div>
+    <label class="link own">＋ Eigene Datei<input type="file" id="scoreFile"></label>
     <audio id="scorePlayer" controls preload="none"></audio>
   </div>
   <div class="tpllist" id="scoreList"></div>
@@ -862,6 +887,10 @@ const EN = {
   "{n} · {size} · nach {days} Tagen endgültig gelöscht": "{n} · {size} · deleted for good after {days} days", "{n} als Favorit": "{n} made favourites", "{n} kein Favorit mehr": "{n} no longer favourites",
   "{n} wiederhergestellt": "{n} restored", "{n} endgültig gelöscht": "{n} deleted for good", "{n} laufen gerade und bleiben.": "{n} are running and stay.", "Davon lässt sich nichts sichern.": "There is nothing to save among them.",
   "Abspielen": "Play", "Anhalten": "Pause",
+  "Fortsetzen": "Continue", "Aneinanderhängen": "Join", "Anhängen": "Join", "＋ Eigene Datei": "＋ Own file", "＋ Eigenes Video": "＋ Own video", "＋ Eigenes Video oder Musik hochladen": "＋ Upload a video or music of your own",
+  "In der Reihenfolge antippen, in der sie laufen sollen.": "Tap them in the order they should run.", "Noch ein Video wählen": "Choose another video", "{n} Videos aneinanderhängen · {d}": "Join {n} videos · {d}",
+  "Wird zusammengesetzt …": "Putting it together …", "Wird hochgeladen … {n} %": "Uploading … {n} %", "Wird umgewandelt …": "Converting …", "Hochgeladen": "Uploaded", "Die Verbindung ist abgebrochen.": "The connection broke off.",
+  "Der neue Clip beginnt mit dem letzten Bild. Was soll weiter passieren?": "The new clip starts from the last picture. What happens next?", "Letztes Bild des Videos": "Last picture of the video",
   "Andere Aktion": "Other action", "Alle zeigen": "Show all", "Einzeln zeigen": "Show one", "Variante {n}": "Variant {n}", "Antippen öffnet das Ergebnis groß.": "Tap one to open it large.",
   "Aus dem Archiv": "From the archive", "Bild auswählen": "Choose a picture",
   "Stelle": "Spot", "Stelle (optional) – dann ändert sich nur dort etwas": "Spot (optional) – then nothing changes elsewhere", "Ohne Markierung": "Without marking",
@@ -921,7 +950,7 @@ const EN = {
   "{n} Bilder nacheinander, je {d}. Jedes Bild kommt einzeln in den Verlauf.": "{n} pictures one after the other, {d} each. Each picture goes into the history on its own.",
   "Dauert {d}. Jedes Video kommt einzeln in den Verlauf.": "Takes {d}. Each video goes into the history on its own.",
   "Dauert {d}. Jedes Bild kommt einzeln in den Verlauf.": "Takes {d}. Each picture goes into the history on its own.",
-  "Das Bild lässt sich nicht öffnen.": "The picture cannot be opened.", "Ergebnis aus dem Verlauf · ": "Result from the history · ",
+  "Das Bild lässt sich nicht öffnen.": "The picture cannot be opened.", "Ergebnis aus dem Verlauf": "Result from the history",
   "Bild 2": "Picture 2", "Wird nach {n} s abgeschnitten. ": "Cut off after {n} s. ", "Länge: {n} s": "Length: {n} s",
   "Kein Zugriff aufs Mikrofon – im Browser erlauben oder eine Audiodatei wählen.": "No access to the microphone – allow it in the browser or choose an audio file.",
   "● Neu aufnehmen": "● Record again", "■ Stopp · {n} / {max} s": "■ Stop · {n} / {max} s",
@@ -1451,14 +1480,20 @@ async function openScore(job) {
               mix: job.score ? job.score.mix : recall("scoreMix") || "only" };
   for (const m of $("stage").querySelectorAll("video, audio")) m.pause();
   stopSeam();
+  $("scoreFile").accept = pick === "music" ? "audio/*,video/*" : "video/*";
   $("scoreTitle").textContent = t(pick === "music" ? "Musik dazu" : "Unter ein Video legen");
   $("scoreErr").textContent = ""; $("scoreList").replaceChildren(); press("scoreMix", "m", S.score.mix);
   show("scorePlayer", pick === "music"); $("scorePlayer").removeAttribute("src");
   $("scoreOk").disabled = true;
   $("scoreSheet").classList.add("on"); $("scoreBg").classList.add("on");
+  await fillScore(pick);
+}
+
+async function fillScore(pick) {
   let r;
   try { r = await api("/archive?limit=200&kind=" + pick); } catch (e) { $("scoreErr").textContent = e.message; return; }
   if (!S.score || S.score.pick !== pick) return;
+  $("scoreList").replaceChildren();
   const items = r.items.filter((j) => j.state === "done");
   if (!items.length) {
     const p = document.createElement("p");
@@ -1466,26 +1501,26 @@ async function openScore(job) {
                                        : "Noch keine Videos – erst eines machen, dann hierher zurück.");
     $("scoreList").appendChild(p);
   }
-  for (const j of items) $("scoreList").appendChild(scoreRow(j, pick));
+  for (const j of items) $("scoreList").appendChild(mediaRow(j, () => {
+    S.score[pick] = j.id; chooseScore();
+    if (pick === "music") { $("scorePlayer").src = `${API}/jobs/${j.id}/result`; $("scorePlayer").play().catch(() => {}); }
+  }));
   if (!items.some((j) => j.id === S.score[pick])) S.score[pick] = "";
   chooseScore();
 }
 
-function scoreRow(j, pick) {
+function mediaRow(j, chosen) {
   const b = document.createElement("button"); b.type = "button"; b.className = "tpl media"; b.dataset.id = j.id;
   let pic;
-  if (pick === "music") { pic = document.createElement("span"); pic.className = "ph"; pic.textContent = "♪"; }
+  if (j.music) pic = wave(j, `${API}/jobs/${j.id}/result?thumb=1`);
   else { pic = document.createElement("img"); pic.loading = "lazy"; pic.alt = ""; pic.src = `${API}/jobs/${j.id}/result?thumb=1`; }
   const words = document.createElement("span"), title = document.createElement("b"), sub = document.createElement("span");
   title.textContent = wordsOf(j) || j.label;
-  sub.textContent = [j.loop && !j.loop.failed ? t("Endlosschleife") : j.music ? j.model_label : j.label,
+  sub.textContent = [j.music && !j.model_label ? j.label : j.loop && !j.loop.failed ? t("Endlosschleife") : j.music ? j.model_label : j.label,
                      clock(j.loop && j.loop.seconds ? Math.round(j.loop.seconds) : j.seconds),
                      new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })].join(" · ");
   words.append(title, sub); b.append(pic, words);
-  b.onclick = () => {
-    S.score[pick] = j.id; chooseScore();
-    if (pick === "music") { $("scorePlayer").src = `${API}/jobs/${j.id}/result`; $("scorePlayer").play().catch(() => {}); }
-  };
+  b.onclick = chosen;
   return b;
 }
 
@@ -1510,6 +1545,95 @@ async function makeScore() {
     await refreshJobs();
     closeScore(); closeViewer(); openViewer(job.id);
   } catch (e) { $("scoreErr").textContent = e.message; $("scoreOk").disabled = false; }
+}
+
+// ── clips going on, joined, and files of one's own ───────
+// Fortsetzen: the clip's last picture is what the next one starts from.
+function goOn() {
+  const job = jobById(S.viewing.id);
+  setMode("edit"); chooseAction("animate"); showActions(false);
+  setSource({ from: job.id, last: true, url: `${API}/jobs/${job.id}/last`, w: job.result_size && job.result_size[0], h: job.result_size && job.result_size[1] });
+  $("text").value = job.action === "animate" ? job.text || "" : ""; E.before.edit = null; updateSave();
+  closeViewer(); window.scrollTo({ top: 0, behavior: "smooth" });
+  toast(t("Der neue Clip beginnt mit dem letzten Bild. Was soll weiter passieren?"), 4500);
+}
+
+// Aneinanderhängen: tapped in the order they run; a clip that goes on from
+// others comes with them, in order.
+async function openJoin(job) {
+  const ids = [job.id];
+  for (let j = job; j && j.continues && !ids.includes(j.continues); ) {
+    try { j = jobById(j.continues) || await api("/jobs/" + j.continues); } catch (e) { break; }
+    if (j.state === "done") ids.unshift(j.id);
+  }
+  S.join = { ids, items: [] };
+  for (const m of $("stage").querySelectorAll("video, audio")) m.pause();
+  $("joinErr").textContent = ""; $("joinList").replaceChildren(); $("joinOk").disabled = true;
+  $("joinSheet").classList.add("on"); $("joinBg").classList.add("on");
+  await fillJoin();
+}
+async function fillJoin() {
+  let r;
+  try { r = await api("/archive?limit=200&kind=video"); } catch (e) { $("joinErr").textContent = e.message; return; }
+  if (!S.join) return;
+  S.join.items = r.items.filter((j) => j.state === "done");
+  // the chosen ones on top, then the newest
+  const at = (j) => { const i = S.join.ids.indexOf(j.id); return i < 0 ? 999 : i; };
+  S.join.ids = S.join.ids.filter((id) => S.join.items.some((j) => j.id === id));
+  $("joinList").replaceChildren(...[...S.join.items].sort((a, b) => at(a) - at(b)).map((j) => {
+    const row = mediaRow(j, () => {
+      const i = S.join.ids.indexOf(j.id);
+      if (i < 0) S.join.ids.push(j.id); else S.join.ids.splice(i, 1);
+      showJoin();
+    });
+    const n = document.createElement("span"); n.className = "num"; row.insertBefore(n, row.firstChild);
+    return row;
+  }));
+  showJoin();
+}
+function showJoin() {
+  const ids = S.join.ids;
+  for (const row of $("joinList").children) {
+    const i = ids.indexOf(row.dataset.id);
+    row.setAttribute("aria-pressed", String(i >= 0)); row.querySelector(".num").textContent = i < 0 ? "" : i + 1;
+  }
+  $("joinOk").disabled = ids.length < 2;
+  const all = S.join.items.filter((j) => ids.includes(j.id)).reduce((s, j) => s + (j.seconds || 0), 0);
+  $("joinOk").textContent = ids.length < 2 ? t("Noch ein Video wählen") : t("{n} Videos aneinanderhängen · {d}", { n: ids.length, d: clock(all) });
+}
+function closeJoin() {
+  if (!S.join) return;
+  S.join = null; $("joinSheet").classList.remove("on"); $("joinBg").classList.remove("on");
+}
+async function makeJoin() {
+  const fd = new FormData(); fd.append("action", "join"); fd.append("videos", S.join.ids.join(","));
+  $("joinOk").disabled = true; $("joinOk").textContent = t("Wird zusammengesetzt …"); $("joinErr").textContent = "";
+  try {
+    const [job] = await api("/jobs", { method: "POST", body: fd });
+    await refreshJobs();
+    closeJoin(); closeViewer(); openViewer(job.id);
+  } catch (e) { $("joinErr").textContent = e.message; if (S.join) showJoin(); }
+}
+
+// A video or a piece of music from this device, an entry like any other. With
+// its progress: a phone's video is large.
+function uploadOwn(input, want) {
+  const file = input.files[0], label = input.parentElement;
+  input.value = "";
+  if (!file) return Promise.resolve(null);
+  const fd = new FormData(); fd.append("action", "own"); if (want) fd.append("want", want); fd.append("file", file, file.name);
+  label.classList.add("busy"); toast(t("Wird hochgeladen … {n} %", { n: 0 }), 600000);
+  return new Promise((ok, bad) => {
+    const x = new XMLHttpRequest(); x.open("POST", API + "/jobs"); x.responseType = "json";
+    x.setRequestHeader("X-Darkroom-Lang", LANG);
+    x.setRequestHeader("X-Darkroom-Request", Math.random().toString(36).slice(2) + Date.now().toString(36));
+    x.upload.onprogress = (e) => { if (e.lengthComputable && e.loaded < e.total) toast(t("Wird hochgeladen … {n} %", { n: Math.floor(100 * e.loaded / e.total) }), 600000); };
+    x.upload.onload = () => toast(t("Wird umgewandelt …"), 600000);
+    x.onerror = () => bad(new Error(t("Die Verbindung ist abgebrochen.")));
+    x.onload = () => (x.status === 200 && x.response ? ok(x.response[0]) : bad(new Error((x.response && x.response.error) || t("Fehler {n}", { n: x.status }))));
+    x.send(fd);
+  }).then(async (job) => { toast(t("Hochgeladen")); await refreshJobs(); return job; }, (e) => { toast(e.message, 5000); return null; })
+    .finally(() => label.classList.remove("busy"));
 }
 
 // Foto singt es: the song to Singen lassen, which takes its first songMax seconds.
@@ -1607,7 +1731,7 @@ function setSource(src) {
   show("pick", !src); show("source", !!src);
   if (src) {
     $("sourceImg").src = src.url;
-    $("sourceInfo").textContent = (src.from ? t("Ergebnis aus dem Verlauf · ") : "") + (src.w && src.h ? src.w + " × " + src.h : "");
+    $("sourceInfo").textContent = [src.last || src.continues ? t("Letztes Bild des Videos") : src.from ? t("Ergebnis aus dem Verlauf") : "", src.w && src.h ? src.w + " × " + src.h : ""].filter(Boolean).join(" · ");
   }
   clearInputs(); renderEdit();
 }
@@ -2256,7 +2380,7 @@ function renderGo() {
 
 function appendPicture(fd, src, field, fromField) {
   if (src.from) fd.append(fromField, src.from);
-  else fd.append(field, src.blob, src.blob.type === "image/png" ? "bild.png" : "bild.jpg");
+  else { fd.append(field, src.blob, src.blob.type === "image/png" ? "bild.png" : "bild.jpg"); if (src.continues && field === "image") fd.append("continues", src.continues); }
 }
 
 async function go() {
@@ -2421,7 +2545,10 @@ function openViewer(id, all) {
   stage.onpointerdown = stage.onpointermove = stage.onpointerup = stage.onpointercancel = stage.onwheel = null;
   const done = job.state === "done";
   for (const b of $("vBar").children) b.style.display = done || b.id === "vDelete" || b.id === "vAgain" ? "" : "none";
-  show("vAgain", job.action === "generate" || !!job.music || S.actions.some((x) => x.id === job.action));
+  show("vGoOn", done && !!job.video && S.actions.some((x) => x.id === "animate" && x.available !== false));
+  show("vJoin", done && !!job.video);
+  $("vBar").classList.toggle("many", done && !!job.video);              // six of them: two rows on a phone
+  show("vAgain", job.action === "generate" || !!job.music && job.action === "music" || S.actions.some((x) => x.id === job.action));
   show("vSing", done && !!job.music && !!job.music.lyrics && S.actions.some((x) => x.id === "sing" && x.available !== false));
   show("vScore", done && !!(job.music || job.video));
   $("vScore").querySelector("span").textContent = t(job.music ? "Unter ein Video legen" : job.score ? "Andere Musik" : "Musik dazu");
@@ -2481,9 +2608,9 @@ function info(job) {
   const parts = [];
   if (job.result_size) parts.push(job.result_size[0] + " × " + job.result_size[1]);
   if (job.music) return [clock(job.loop && job.loop.seconds ? Math.round(job.loop.seconds) : job.seconds), job.model_label, job.music.bpm && job.music.bpm + " BPM", elapsed(job)].filter(Boolean).join(" · ");
-  if (job.video) parts.push(job.seconds + " s");
+  if (job.video) parts.push(clock(job.seconds));
   if (job.model_label) parts.push(job.model_label);
-  if ((job.video && !job.score) || (!job.model_label && job.action !== "generate")) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
+  if (!["score", "join", "own"].includes(job.action) && (job.video || (!job.model_label && job.action !== "generate"))) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
   if (job.uncensored) parts.push(t("unzensiert"));
   if (job.started && job.finished) parts.push(elapsed(job));
   if (job.action === "check") return (job.artifacts.length ? t("{n} Stelle(n) gefunden – abwählen, was gesund ist", { n: job.artifacts.length })
@@ -2790,7 +2917,7 @@ async function runAgain() {
       const a = S.actions.find((x) => x.id === job.action);
       if (!a || a.available === false) { toast(t("Diese Aktion ist gerade nicht verfügbar.")); return; }
       const blob = await fetchBlob("input");
-      setSource({ blob, url: URL.createObjectURL(blob), w: job.input_size && job.input_size[0], h: job.input_size && job.input_size[1] });
+      setSource({ blob, url: URL.createObjectURL(blob), w: job.input_size && job.input_size[0], h: job.input_size && job.input_size[1], continues: job.continues });
       if (job.two && a.second) {
         const b2 = await fetchBlob("input2");
         setSource2({ blob: b2, url: URL.createObjectURL(b2) });
@@ -3264,6 +3391,17 @@ $("speakBtn").onclick = speakText;
 $("songBtn").onclick = makeSong;
 $("vSing").onclick = singIt;
 $("vScore").onclick = () => openScore(jobById(S.viewing.id));
+$("scoreFile").onchange = async (e) => {
+  const pick = S.score && S.score.pick, job = await uploadOwn(e.target, pick);
+  if (job && S.score && S.score.pick === pick) { S.score[pick] = job.id; await fillScore(pick); }
+};
+$("vGoOn").onclick = goOn; $("vJoin").onclick = () => openJoin(jobById(S.viewing.id));
+$("joinClose").onclick = $("joinBg").onclick = closeJoin; $("joinOk").onclick = makeJoin;
+$("joinFile").onchange = async (e) => {
+  const job = await uploadOwn(e.target, "video");
+  if (job && S.join) { S.join.ids.push(job.id); await fillJoin(); }
+};
+$("ownFile").onchange = async (e) => { const job = await uploadOwn(e.target, ""); if (job && !S.viewing) openViewer(job.id); };
 $("scoreClose").onclick = $("scoreBg").onclick = closeScore; $("scoreOk").onclick = makeScore;
 for (const b of $("scoreMix").children) b.onclick = () => { S.score.mix = b.dataset.m; press("scoreMix", "m", S.score.mix); };
 $("musicLoop").onchange = () => { S.music.loop = $("musicLoop").checked; renderMusic(); };
@@ -3397,7 +3535,7 @@ window.addEventListener("hashchange", openFromHash);
 // The phone's back button closes what is open, topmost first, instead of
 // leaving the page: while anything is open the page stands one step further in
 // the browser's history; closed by its own button, that step is taken back.
-const CLOSERS = [["scoreSheet", closeScore], ["saveSheet", closeSave], ["tplSheet", closeTemplates], ["sheet", closeSheet],
+const CLOSERS = [["scoreSheet", closeScore], ["joinSheet", closeJoin], ["saveSheet", closeSave], ["tplSheet", closeTemplates], ["sheet", closeSheet],
                  ["painter", closePainter], ["cropper", closeCropper], ["viewer", closeViewer], ["archive", closeArchive]];
 function closeTop() {
   const top = CLOSERS.find(([id]) => $(id).classList.contains("on"));
@@ -3477,7 +3615,7 @@ function keepPictures() {
   const now = [S.source, S.source2, S.batch, S.mask, S.voice];
   if (now.every((x, i) => x === D.kept[i])) return;
   D.kept = now;
-  const bare = (p) => p && { blob: p.blob, from: p.from, w: p.w, h: p.h };
+  const bare = (p) => p && { blob: p.blob, from: p.from, last: p.last, continues: p.continues, w: p.w, h: p.h };
   const v = S.voice && { blob: S.voice.blob, name: S.voice.name, song: S.voice.song };
   const all = { at: Date.now(), source: bare(S.source), source2: bare(S.source2), batch: S.batch && S.batch.map(bare),
                 mask: S.mask, strokes: S.mask && !P.base ? P.strokes : [], voice: v };
@@ -3496,7 +3634,7 @@ async function restoreDraft() {
   try {
     const d = D.shared ? null : await shelf("readonly", (s) => s.get("pictures"));
     if (fresh(d) && !S.source && !S.source2 && !S.voice) {
-      const whole = (p) => Object.assign({}, p, { url: p.blob ? URL.createObjectURL(p.blob) : `${API}/jobs/${p.from}/result` });
+      const whole = (p) => Object.assign({}, p, { url: p.blob ? URL.createObjectURL(p.blob) : `${API}/jobs/${p.from}/${p.last ? "last" : "result"}` });
       // an earlier result may have been deleted meanwhile
       const there = async (p) => p && (p.blob || (await fetch(`${API}/jobs/${p.from}`)).ok) ? whole(p) : null;
       if (d.batch) showBatch(d.batch.map(whole));

@@ -2573,6 +2573,20 @@ jobs. The piece is cut to the clip and faded out, a loop goes round as often as
 needed; the result is an entry of its own, and *Other music* starts from the
 clip as it was.
 
+**Longer clips, own files.** *Continue* (*Fortsetzen*) in a clip's viewer takes
+its last picture as the start of the next one (`/jobs/<id>/last`), for
+*Animate* or any other action. *Join* (*Anhängen*) puts 2 to 20 clips one after
+the other, up to 10 min, in the order they are tapped; a clip that goes on from
+another brings that one along, and the picture the two share is left out once.
+The result has the first clip's size and frame rate, another shape gets black
+bars. *Upload a video or music of your own* below the history — also *Own file*
+in *Add music* and *Own video* in *Join* — makes an entry like any other: a
+video up to 5 min (H.264, at most 1920 pixels and 30 frames a second, a phone's
+HDR brought to normal colours), music up to 10 min, also from a video's sound.
+The metadata, a phone's location among it, is dropped, the uploaded file is not
+kept, and only containers of sound and film are read, no playlists. ffmpeg does
+all of it within the request, no wait behind ComfyUI's jobs.
+
 *Photo sings it* (*Foto singt es*) in a song's viewer hands it to *Make it
 sing*, lyrics and all; that takes its first 60 s.
 

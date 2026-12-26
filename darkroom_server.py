@@ -571,7 +571,11 @@ EN = {
     "Die Hilfe ist nicht installiert (docs/help)": "The help is not installed (docs/help)",
     # what a job keeps
     "Erzeugt": "Created", "Fehlersuche": "Find flaws", "Repariert": "Repaired", "Form behalten": "Keep shape",
-    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "nichts zum Sichern dabei": "nothing there to save", "Wird abgebrochen …": "Cancelling …",
+    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "Aneinandergehängt": "Joined", "Eigenes Video": "Own video", "Eigene Musik": "Own music",
+    "keine Datei": "no file", "das ist kein Video, das der Server lesen kann": "that is no video the server can read",
+    "das ist weder Video noch Musik, die der Server lesen kann": "that is neither video nor music the server can read",
+    "Die Datei lässt sich nicht lesen": "The file cannot be read", "die Datei ist zu groß": "the file is too large",
+    "nichts zum Sichern dabei": "nothing there to save", "Wird abgebrochen …": "Cancelling …",
     "Wartet, bis ComfyUI läuft.": "Waits until ComfyUI runs.",
     "ComfyUI läuft nicht (mehr)": "ComfyUI is not running (any more)",
     "Vision-Modell startet (ComfyUI gibt dafür seinen Speicher frei) …":
@@ -625,6 +629,9 @@ EN = {
 # What has a number or a name in it: the German as a pattern, the English with
 # its parts (translated as well, where they are German).
 EN_PATTERNS = [
+    (r"Bitte 2 bis (\d+) Videos wählen", "Please choose 2 to {0} videos"),
+    (r"Zusammen höchstens (\d+) Minuten", "At most {0} minutes together"),
+    (r"Höchstens (\d+) Minuten", "At most {0} minutes"),
     (r"Stelle (\d+) von (\d+) …", "Spot {0} of {1} …"),
     (r"Abschnitt (\d+) von (\d+) …", "Section {0} of {1} …"),
     (r"Abschnitt (\d+): (.*)", "Section {0}: {1}"),
@@ -1231,11 +1238,8 @@ def score_job(f):
     else:
         graph = (music + ";[0:a:0]aresample=48000,aformat=channel_layouts=stereo,apad[o];"
                  "[o][m]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=0[a]")
-    started = time.time()
-    jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
-    d = job_path(jid)
-    d.mkdir(parents=True)
-    try:
+
+    def make(d):
         r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), *(["-stream_loop", "-1"] if loop else []),
                             "-i", str(sound), "-filter_complex", graph, "-map", "0:v:0", "-map", "[a]", "-c:v", "copy",
                             "-c:a", "aac", "-b:a", "192k", "-t", f"{length:.4f}", "-map_metadata", "-1",
@@ -1243,12 +1247,25 @@ def score_job(f):
         if r.returncode != 0:
             raise RuntimeError("ffmpeg: " + r.stderr.decode(errors="replace").strip()[-300:])
         poster(d)
-        first = next((x for x in (s.strip() for s in (piece["music"].get("lyrics") or "").splitlines())
-                      if x and not x.startswith("[")), "")
-        job = {"action": "score", "label": "Mit Musik", "text": piece.get("text") or first or INSTRUMENTAL_STYLES.get(piece["music"].get("style"), ("",))[0], "video": True, "png": False,
-               "seconds": clip.get("seconds") or round(length), "result_size": clip.get("result_size"),
-               "model_label": SCORE_MIXES[mix][0], "parent": clip["id"], "score": {"music": piece["id"], "mix": mix},
-               "id": jid, "state": "done", "created": started, "started": started, "finished": time.time()}
+    first = next((x for x in (s.strip() for s in (piece["music"].get("lyrics") or "").splitlines())
+                  if x and not x.startswith("[")), "")
+    return made_now({"action": "score", "label": "Mit Musik",
+                     "text": piece.get("text") or first or INSTRUMENTAL_STYLES.get(piece["music"].get("style"), ("",))[0],
+                     "video": True, "png": False, "seconds": clip.get("seconds") or round(length),
+                     "result_size": clip.get("result_size"), "model_label": SCORE_MIXES[mix][0], "parent": clip["id"],
+                     "score": {"music": piece["id"], "mix": mix}}, make)
+
+
+def made_now(fields, make):
+    """A job done within the request: make(d) fills its directory and may return
+    further fields; when it fails nothing is left behind."""
+    started = time.time()
+    jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+    d = job_path(jid)
+    d.mkdir(parents=True)
+    try:
+        job = dict(fields, **(make(d) or {}))
+        job.update(id=jid, state="done", created=started, started=started, finished=time.time())
         if current_user():
             job["user"] = current_user()
         with _jobs_lock:
@@ -1256,8 +1273,172 @@ def score_job(f):
     except BaseException:
         shutil.rmtree(d, ignore_errors=True)
         raise
-    app.logger.info("job %s score (%s): %.1f s", jid, mix, time.time() - started)
+    app.logger.info("job %s %s: %.1f s", jid, job["action"], time.time() - started)
     return job
+
+
+# ── clips: going on, joined, and one's own ───────────────────
+JOIN_MAX = 20
+JOIN_SECONDS = 600
+OWN_VIDEO_MAX, OWN_MUSIC_MAX = 300, 600            # seconds of an uploaded video, of an uploaded piece
+OWN_BYTES = 1 << 30
+# What an upload may be: containers of sound and film. Not playlists and the
+# like, which would have ffmpeg open other files of this machine.
+OWN_FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,mp3,wav,flac,ogg,aac,aiff,asf,amr"
+OWN_READ = ["-protocol_whitelist", "file", "-format_whitelist", OWN_FORMATS]
+
+
+def ffmpeg(*args, timeout=300):
+    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *map(str, args)], capture_output=True, timeout=timeout)
+    if r.returncode != 0:
+        raise RuntimeError("ffmpeg: " + r.stderr.decode(errors="replace").strip()[-300:])
+
+
+def probe(path, *options):
+    """What ffprobe says of a file: {"video": its stream or None, "audio": …, "seconds": …}."""
+    r = subprocess.run(["ffprobe", "-v", "error", *options, "-show_streams", "-show_format", "-of", "json", str(path)],
+                       capture_output=True, timeout=60)
+    try:
+        info = json.loads(r.stdout or b"{}")
+    except ValueError:
+        info = {}
+    streams = info.get("streams") or []
+    film = next((s for s in streams if s.get("codec_type") == "video"
+                 and not (s.get("disposition") or {}).get("attached_pic")), None)      # a cover is no film
+    sound = next((s for s in streams if s.get("codec_type") == "audio"), None)
+
+    def number(*values):
+        for v in values:
+            try:
+                if float(v) > 0:
+                    return float(v)
+            except (TypeError, ValueError):
+                continue
+        return 0.0
+    return {"video": film, "audio": sound,
+            "seconds": number((film or {}).get("duration"), (info.get("format") or {}).get("duration"), (sound or {}).get("duration"))}
+
+
+def rate_of(stream):
+    """Frames a second, as ffmpeg takes it and as a number; a phone's changes, its average counts."""
+    for k in ("avg_frame_rate", "r_frame_rate"):
+        a, _, b = (stream.get(k) or "").partition("/")
+        if a.isdigit() and int(a) and (not b or b.isdigit() and int(b)):
+            n = int(a) / int(b or 1)
+            if 5 <= n <= 60:
+                return stream[k], n
+    return str(FPS), float(FPS)
+
+
+def last_frame(d):
+    """A clip's last picture: what the next clip starts from."""
+    cache = d / "last.png"
+    if not cache.is_file():
+        tmp = d / f"making-{uuid.uuid4().hex[:6]}.png"
+        try:
+            ffmpeg("-sseof", "-1", "-i", d / "result.mp4", "-map", "0:v:0", "-update", "1", tmp, timeout=60)
+            tmp.replace(cache)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return cache
+
+
+def join_job(f):
+    """Aneinanderhängen: finished clips one after the other, as a new entry, in
+    the first one's size and frame rate; another shape gets black bars. A clip
+    that goes on from the one before it repeats that one's last picture: left out."""
+    ids = [i for i in (f.get("videos") or "").split(",") if i]
+    if not 2 <= len(ids) <= JOIN_MAX:
+        raise Refused(f"Bitte 2 bis {JOIN_MAX} Videos wählen")
+    clips = [read_job(i) for i in ids]
+    if any(c is None or not visible(c) or c["state"] != "done" or not c.get("video") for c in clips):
+        raise Refused("das Video gibt es nicht (mehr)")
+    files = [job_path(c["id"]) / "result.mp4" for c in clips]
+    seen = [probe(p) for p in files]
+    if not all(s["video"] and s["seconds"] for s in seen):
+        raise RuntimeError("a clip without a picture or length")
+    if sum(s["seconds"] for s in seen) > JOIN_SECONDS:
+        raise Refused(f"Zusammen höchstens {JOIN_SECONDS // 60} Minuten")
+    w, h = (int(seen[0]["video"][k]) // 2 * 2 for k in ("width", "height"))
+    rate, fps = rate_of(seen[0]["video"])
+    args, graph, total = [], "", 0.0
+    for i, (p, s) in enumerate(zip(files, seen)):
+        args += ["-i", p]
+        skip = 1 if i and clips[i].get("continues") == clips[i - 1]["id"] else 0
+        n = max(1, round((s["seconds"] - skip / rate_of(s["video"])[1]) * fps))        # frames it gives
+        length = n / fps
+        total += length
+        graph += (f"[{i}:v:0]trim=start_frame={skip},setpts=PTS-STARTPTS,fps={rate},"
+                  f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
+                  f"format=yuv420p,tpad=stop_mode=clone:stop=2,trim=end_frame={n},setpts=PTS-STARTPTS[v{i}];")
+        sound = (f"[{i}:a:0]atrim=start={skip / rate_of(s['video'])[1]:.4f},asetpts=PTS-STARTPTS,aresample=48000,"
+                 if s["audio"] else "anullsrc=r=48000:cl=stereo,")
+        # to the frame's length, and faded for a moment: a hard cut in the sound clicks
+        graph += (sound + f"aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=end={length:.4f},"
+                  f"afade=t=in:d=0.02,afade=t=out:st={max(0, length - 0.02):.4f}:d=0.02[a{i}];")
+    graph += "".join(f"[v{i}][a{i}]" for i in range(len(clips))) + f"concat=n={len(clips)}:v=1:a=1[v][a]"
+
+    def make(d):
+        ffmpeg(*args, "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "18",
+               "-preset", "medium", "-c:a", "aac", "-b:a", "192k", "-map_metadata", "-1", "-movflags", "+faststart",
+               d / "result.mp4", timeout=900)
+        poster(d)
+    text = next((c["text"] for c in clips if c.get("text")), "")
+    return made_now({"action": "join", "label": "Aneinandergehängt", "text": text, "video": True, "png": False,
+                     "seconds": max(1, round(total)), "result_size": [w, h], "parent": clips[0]["id"],
+                     "joined": [c["id"] for c in clips]}, make)
+
+
+def own_job(f):
+    """An uploaded video or piece of music, as an entry like any other: the video
+    as H.264 for every browser, at most 1920 and 30 frames a second, the music as
+    FLAC and MP3. No metadata: a phone writes the place into its videos."""
+    up = request.files.get("file")
+    if up is None:
+        raise Refused("keine Datei")
+    name = re.sub(r"\s+", " ", Path((up.filename or "").replace("\\", "/")).stem).strip()[:120]
+    want = f.get("want")                               # music: also a video's sound
+
+    def make(d):
+        src = d / "upload"
+        try:
+            up.save(src)
+            info = probe(src, *OWN_READ)
+            film = info["video"] if want != "music" else None
+            if not film and (want == "video" or not info["audio"]):
+                raise Refused("das ist kein Video, das der Server lesen kann" if want == "video" else
+                              "das ist weder Video noch Musik, die der Server lesen kann")
+            longest = OWN_VIDEO_MAX if film else OWN_MUSIC_MAX
+            if info["seconds"] > longest + 1:
+                raise Refused(f"Höchstens {longest // 60} Minuten")
+            if not film:
+                ffmpeg(*OWN_READ, "-i", src, "-map", "0:a:0", "-ac", "2", "-ar", "48000", "-sample_fmt", "s16", "-t", longest,
+                       "-map_metadata", "-1", "-c:a", "flac", d / "result.flac")
+                seconds = probe(d / "result.flac")["seconds"]
+                if seconds < 0.5:
+                    raise Refused("die Aufnahme ist zu kurz")
+                music_file(d, "mp3")
+                return {"label": "Eigene Musik", "music": {"kind": "own"}, "formats": list(MUSIC_FORMATS), "seconds": max(1, round(seconds))}
+            rate, fps = rate_of(film)
+            # a phone's HDR as it is meant to look, not washed out; hable, the usual curve, made
+            # white 60 % grey, mobius keeps it and the steps in what is brighter
+            hdr = film.get("color_transfer") in ("smpte2084", "arib-std-b67")
+            tone = ("zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.5:desat=0,"
+                    "zscale=t=bt709:m=bt709:r=tv,") if hdr else ""
+            ffmpeg(*OWN_READ, "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-t", longest, "-vf",
+                   f"fps={rate if fps <= 30 else 30},scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:"
+                   f"force_divisible_by=2:flags=lanczos,{tone}setsar=1,format=yuv420p",
+                   "-c:v", "libx264", "-crf", "18", "-preset", "fast", "-c:a", "aac", "-b:a", "192k", "-ac", "2",
+                   "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart", d / "result.mp4", timeout=900)
+            made = probe(d / "result.mp4")
+            if not made["video"] or not made["seconds"]:
+                raise RuntimeError("nothing came out")
+            poster(d)
+            return {"label": "Eigenes Video", "video": True, "seconds": max(1, round(made["seconds"])),
+                    "result_size": [int(made["video"]["width"]), int(made["video"]["height"])]}
+        finally:
+            src.unlink(missing_ok=True)
+    return made_now({"action": "own", "text": name, "png": False}, make)
 
 
 def music_prompt(job):
@@ -2533,7 +2714,10 @@ def picture(field, from_field):
         return request.files[field].read(), None
     parent = request.form.get(from_field)
     if parent:
+        job = read_job(parent) or {}
         src = job_path(parent) / "result.png"
+        if job.get("video") and visible(job) and job["state"] == "done":
+            src = last_frame(job_path(parent))
         if not src.is_file() or not visible(read_job(parent) or {}):
             raise Refused("dieses Ergebnis gibt es nicht mehr")
         return src.read_bytes(), parent
@@ -2575,6 +2759,8 @@ def create_job():
 
 
 def make_jobs():
+    if (request.content_length or 0) > OWN_BYTES:
+        return error("die Datei ist zu groß", 413)
     try:
         f = request.form
         action = f.get("action", "")
@@ -2605,12 +2791,12 @@ def make_jobs():
             return jsonify([public(j) for j in jobs])
         if action == "music":
             return jsonify([public(j) for j in music_jobs(f, text)])
-        if action == "score":
+        if action in ("score", "join", "own"):
             try:
-                return jsonify([public(score_job(f))])
+                return jsonify([public({"score": score_job, "join": join_job, "own": own_job}[action](f))])
             except (RuntimeError, OSError, subprocess.SubprocessError) as e:
-                app.logger.warning("score: %s", e)
-                return error("Das Zusammenfügen hat nicht geklappt", 500)
+                app.logger.warning("%s: %s", action, e)
+                return error("Die Datei lässt sich nicht lesen" if action == "own" else "Das Zusammenfügen hat nicht geklappt", 500)
         if action in ("check", "repair"):
             return jsonify([public(repair_job(action, f))])
         if action in RECIPES:
@@ -2654,6 +2840,10 @@ def make_jobs():
             if "mask" not in request.files:
                 raise Refused("bitte erst die Stelle markieren")
             files.append(("mask.png", fit_mask(request.files["mask"].read(), size)))
+        # a clip that goes on from another one; Nochmal sends the picture itself, and names that clip
+        before = parent or f.get("continues")
+        before = read_job(before) if before and spec.get("video") else None
+        continues = before["id"] if before and before.get("video") and visible(before) else None
         seconds = clip_seconds(f.get("seconds")) if spec.get("video") and not spec.get("audio") else None
         if spec.get("audio"):
             if "audio" not in request.files:
@@ -2685,7 +2875,8 @@ def make_jobs():
                                     "style": f.get("song_style") if f.get("song_style") in SONG_STYLES else None,
                                     "voice": f.get("song_voice") if f.get("song_voice") in SONG_VOICES else None,
                                     "seconds": int(f.get("song_seconds") or 0) or None}} if spec.get("song") else {}),
-                       **({"video": True, "seconds": seconds} if spec.get("video") else {})},
+                       **({"video": True, "seconds": seconds} if spec.get("video") else {}),
+                       **({"continues": continues} if continues else {})},
                         files) for i in range(n)]
         return jsonify([public(j) for j in jobs])
     except Refused as e:
@@ -2953,7 +3144,7 @@ def job_image(jid, which):
     except Refused:
         return error("no such job", 404)
     job = read_job(jid)
-    if job is None or which not in ("input", "input2", "result", "poster", "mask", "audio"):
+    if job is None or which not in ("input", "input2", "result", "poster", "mask", "audio", "last"):
         return error("no such job", 404)
     if which in ("mask", "audio"):                  # for Nochmal: the marked spot, the voice or the song
         src = d / "mask.png" if which == "mask" else next(
@@ -2962,6 +3153,13 @@ def job_image(jid, which):
             return error("not there", 404)
         mime = "image/png" if which == "mask" else "audio/wav" if src.suffix == ".wav" else "audio/mpeg"
         return send_file(src, mimetype=mime, max_age=86400)
+    if which == "last":
+        if not job.get("video") or job["state"] != "done":
+            return error("not there", 404)
+        try:
+            return send_file(last_frame(d), mimetype="image/png", max_age=86400)
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            return error("not there", 404)
     name = f"{job['label'].lower()}-{jid}"
     if job.get("music"):
         if request.args.get("thumb") and which == "result":
