@@ -1218,12 +1218,14 @@ def make_loop(job, d):
     raw = d / "whole.flac"
     (d / "result.flac").replace(raw)
     try:                                       # a sound has no beat to keep: a longer, softer blend
-        found = musicloop.make(raw, d / "result.flac", job["seconds"], 1.5 if job["music"].get("category") == "sfx" else 0.25)
+        found = musicloop.make(raw, d / "result.flac", job["seconds"], 1.5 if job["music"].get("category") == "sfx" else 0.3)
     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
         app.logger.warning("job %s: no loop: %s", job["id"], e)
         raw.replace(d / "result.flac")
         return {"failed": True}
     raw.unlink()
+    if job["music"].get("category") == "sfx":  # rain has no beat, and is never alike
+        found["rough"] = False
     return found
 
 
@@ -1234,8 +1236,9 @@ def run_music(job, d):
     prompt = music_prompt(job)
     check_cancel(job["id"])
     body = {"model": job["model"], "prompt": prompt, "duration": job["seconds"], "response_format": "flac"}
-    if m.get("loop"):                          # room for the ending, which is cut off, and to choose the places
-        body["duration"] += 12 if job["seconds"] >= 20 else 6
+    if m.get("loop"):                          # up to twice as long: more places to choose a loop from
+        n = job["seconds"]
+        body["duration"] = min(300, max(n + 20, min(2 * n, n + 60)))
         body["prompt"] += ", steady energy from beginning to end, no intro, no ending"
     if spec.get("sings"):
         lyrics = m["lyrics"] if re.search(r"^\s*\[", m["lyrics"], re.M) else "[Verse]\n" + m["lyrics"]

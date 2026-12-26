@@ -783,7 +783,8 @@ const EN = {
   "Noch keine Videos – erst eines machen, dann hierher zurück.": "No videos yet – make one first, then come back.",
   "Endlosschleife": "Endless loop", "Ohne Schluss, das Ende geht in den Anfang über – für Spiele und Videos": "No ending, the end runs on into the beginning – for games and videos",
   "Endlosschleife.": "Endless loop.", "Übergang anhören": "Hear the join", "■ Stopp": "■ Stop",
-  "Endlosschleife. Der Übergang könnte auffallen – bitte anhören.": "Endless loop. The join may be noticeable – please listen.",
+  "Der Übergang könnte auffallen – bitte anhören.": "The join may be noticeable – please listen.",
+  "{a} s statt {b} s, weil der Übergang so am besten passt.": "{a} s instead of {b} s, as the join fits best that way.",
   "Aus diesem Stück ließ sich keine Schleife schneiden – eine zweite Variante hilft.": "No loop could be cut from this piece – a second variant helps.",
   "Sichern als – OGG für Spiele, FLAC zum Bearbeiten": "Save as – OGG for games, FLAC to work on",
   "Ab und zu fehlt der Gesang – dann hilft eine zweite Variante.":
@@ -1322,7 +1323,12 @@ function musicSaving(job, player) {
   if (job.loop) {
     const p = document.createElement("p");
     p.textContent = !loop ? t("Aus diesem Stück ließ sich keine Schleife schneiden – eine zweite Variante hilft.")
-      : job.loop.match >= 0.75 && job.music.category !== "sfx" ? t("Endlosschleife. Der Übergang könnte auffallen – bitte anhören.") : t("Endlosschleife.");
+      : [t("Endlosschleife."),
+         // much shorter than wanted: said, and why
+         job.loop.seconds < job.seconds * 0.85 ? t("{a} s statt {b} s, weil der Übergang so am besten passt.", { a: Math.round(job.loop.seconds), b: job.seconds }) : "",
+         // "rough" since 1.114.1; the match before was another measure
+         (job.loop.rough !== undefined ? job.loop.rough : job.loop.match >= 0.75 && job.music.category !== "sfx")
+           ? t("Der Übergang könnte auffallen – bitte anhören.") : ""].filter(Boolean).join(" ");
     box.appendChild(p);
   }
   if (loop) {
@@ -1343,7 +1349,7 @@ function musicSaving(job, player) {
   return box;
 }
 
-// The loop from 4 s before its end, over and over without a gap: a player's own
+// The loop from 8 s before its end, over and over without a gap: a player's own
 // looping leaves one that is not in the file.
 async function playSeam(job, player) {
   player.pause();
@@ -1356,7 +1362,7 @@ async function playSeam(job, player) {
     if (!S.seam || S.seam.ctx !== ctx) return;       // stopped, or closed, meanwhile
     const src = ctx.createBufferSource();
     src.buffer = buffer; src.loop = true; src.connect(ctx.destination);
-    src.start(0, Math.max(0, buffer.duration - 4)); S.seam.src = src;
+    src.start(0, Math.max(0, buffer.duration - 8)); S.seam.src = src;
     player.onplay = stopSeam;
   } catch (e) { stopSeam(); toast(e.message); }
 }

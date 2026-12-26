@@ -2547,16 +2547,22 @@ wrote 18. At 4 min both song models sang every line of a German text of 53
 variant. A description spelled out by *✨ Expand* does not cost the singing
 (4 of 4 sung, with the style alone 3 of 4).
 *Endless loop* (*Endlosschleife*), for instrumentals: a generated piece ends,
-so it is made 12 s longer and `musicloop.py` (needs numpy) takes the loop from
-within — two places about the wanted length apart after which the piece goes on
-most alike in spectrum and beats, before the ending begins; what follows the
-second is blended into the start over 0.25 s (1.5 s for sounds). The length
-comes out within 4 s of the wanted one. Of ten (film, lo-fi, electronic, piano
-over 4 min, rain; 10–240 s) nine changed no more at the join than they do
-elsewhere; the tenth, which built up, was the one with a poor match, and the
-page says so. *Hear the join* (*Übergang anhören*) plays it from 4 s before the
-end, over and over without a gap; the OGG has exactly the loop's samples, where
-MP3 pads. On its own: `python3 musicloop.py in.flac out.flac --seconds 60`.
+and many build up, so that the jump from the dense end to the quiet beginning
+is heard however well the beat fits. So up to twice the length is made and
+`musicloop.py` (needs numpy) takes the loop from anywhere within: between two
+places alike in the 3 s before and after them (semitone spectrum, loudness),
+the longest one up to the wanted length that joins cleanly, down to 20 s; the
+end is blended into the start over 0.3 s (1.5 s for sounds), where both are
+quiet. Until 1.114 it looked near the wanted length only and compared only what
+follows: of three pieces of film music that built up, one was heard to jump.
+Cut anew from the same 56 s they came out at 20, 27 and 40 s, the jump back
+within what changes inside the piece; from pieces made longer, three of 60 s
+came out at 56, 56 and 60 s, a piano piece of 240 s at 240 (49 s in all). The
+page says how long the loop is when it is much shorter, and warns of a join
+that may be heard. *Hear the join* (*Übergang anhören*) plays it from 8 s
+before the end, over and over without a gap; the OGG has exactly the loop's
+samples, where MP3 pads. On its own:
+`python3 musicloop.py in.flac out.flac --seconds 60`.
 
 *Add music* (*Musik dazu*) in a clip's viewer lays a piece under it, *Put under
 a video* (*Unter ein Video legen*) in a piece's viewer does so from the other

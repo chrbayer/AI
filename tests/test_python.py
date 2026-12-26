@@ -1774,7 +1774,7 @@ class Darkroom(unittest.TestCase):
                 darkroom.run_job(jid)
             job = darkroom.read_job(jid)
             self.assertEqual((job["state"], job["loop"]), ("done", want))
-            self.assertEqual(post.call_args.kwargs["json"]["duration"], 42)
+            self.assertEqual(post.call_args.kwargs["json"]["duration"], 60)
             self.assertIn("no ending", post.call_args.kwargs["json"]["prompt"])
             d = darkroom.job_path(jid)
             self.assertEqual((d / "result.flac").read_bytes(), b"fLaC" if want.get("failed") else b"loop")
@@ -1803,6 +1803,16 @@ class Darkroom(unittest.TestCase):
         self.assertLess(abs(float(y[0, 0] - y[-1, 0])), 0.1)               # no click at the join
         with self.assertRaises(RuntimeError):
             musicloop.find(x[:10 * rate], 60, rate // 4)
+        # one that grows louder and denser: a shorter loop from its even part, not back to the quiet beginning
+        y = np.tile(x[:8 * rate], (8, 1))                                  # 64 s, quiet for 32
+        rng = np.random.default_rng(1)
+        y[32 * rate:] += np.tile(rng.normal(0, 0.1, (8 * rate, 1)), (4, 1)).astype(np.float32)
+        y[:32 * rate] *= 0.2
+        a, length, match = musicloop.find(y, 60, rate // 4)
+        self.assertGreaterEqual(length / rate, 20)
+        self.assertLess(length / rate, 33)
+        self.assertLess(match, 0.2)
+        self.assertTrue(a + length <= 32.5 * rate or a >= 31 * rate, (a / rate, length / rate))
 
     @unittest.skipIf(shutil.which("ffmpeg") is None, "needs ffmpeg")
     def test_a_clip_gets_music_at_once_and_keeps_its_picture(self):
