@@ -2558,6 +2558,15 @@ page says so. *Hear the join* (*Übergang anhören*) plays it from 4 s before th
 end, over and over without a gap; the OGG has exactly the loop's samples, where
 MP3 pads. On its own: `python3 musicloop.py in.flac out.flac --seconds 60`.
 
+*Add music* (*Musik dazu*) in a clip's viewer lays a piece under it, *Put under
+a video* (*Unter ein Video legen*) in a piece's viewer does so from the other
+side: the other half is picked from a list, the music alone, 12 dB under the
+clip's own sound or as loud as it. ffmpeg does it within the request, the
+picture copied as it is — under a second for 5–20 s, no wait behind ComfyUI's
+jobs. The piece is cut to the clip and faded out, a loop goes round as often as
+needed; the result is an entry of its own, and *Other music* starts from the
+clip as it was.
+
 *Photo sings it* (*Foto singt es*) in a song's viewer hands it to *Make it
 sing*, lyrics and all; that takes its first 60 s.
 

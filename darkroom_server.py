@@ -570,6 +570,9 @@ EN = {
     # refusals
     "das ist kein Bild, das der Server lesen kann": "that is not a picture the server can read",
     "die Markierung ist kein Bild": "the marking is not a picture", "es ist keine Stelle markiert": "no spot is marked",
+    "Mit Musik": "With music", "nur Musik": "music only", "Musik leise": "music low", "Musik gleich laut": "music as loud",
+    "das Video gibt es nicht (mehr)": "that video is gone", "das Musikstück gibt es nicht (mehr)": "that piece of music is gone",
+    "unbekannte Mischung": "unknown mix", "Das Zusammenfügen hat nicht geklappt": "Putting them together did not work",
     "das Bild gibt es nicht (mehr)": "that picture is gone", "reparieren geht nach einer Fehlersuche": "repair comes after Find flaws",
     "ungültige Stellen": "invalid spots", "bitte mindestens eine Stelle wählen": "please choose at least one spot",
     "die Aufnahme lässt sich nicht lesen": "the recording cannot be read", "die Aufnahme ist zu kurz": "the recording is too short",
@@ -1090,6 +1093,82 @@ def run_song(job, d):
     poster(d)
     update_job(jid, state="done", finished=time.time(), phase=None, result_size=size, seed=form["seed"], sections=n)
     app.logger.info("job %s sing: %d section(s), %.0f s", jid, n, time.time() - job["started"])
+
+
+# Musik dazu: what is heard — the music's level against the clip's own sound, in dB.
+SCORE_MIXES = {"only": ("nur Musik", None), "under": ("Musik leise", -12), "equal": ("Musik gleich laut", 0)}
+SCORE_LEVEL = -18                                  # mean dB of the music alone, about as loud as a song comes
+
+
+def mean_volume(path, seconds):
+    """The mean level of the first seconds in dB; None without a sound track, or in silence."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-t", f"{seconds:.3f}", "-i", str(path), "-map", "0:a:0?",
+                        "-af", "volumedetect", "-f", "null", "-"], capture_output=True, timeout=120)
+    m = re.search(rb"mean_volume: (-?[\d.]+) dB", r.stderr)
+    return float(m[1]) if m and float(m[1]) > -60 else None
+
+
+def score_job(f):
+    """Musik dazu: a finished clip with a piece of music, as a new entry. The
+    picture is taken over as it is, so it is done within the request — no wait
+    behind ComfyUI's jobs. The piece is cut to the clip and faded out; a loop
+    goes round as often as the clip needs."""
+    clip, piece = (read_job(f.get(k) or "") for k in ("video", "music"))
+    mix = f.get("mix") or "only"
+    if clip is not None and clip.get("score"):     # other music: from the clip as it was, if it is still there
+        clip = read_job(clip["parent"]) or clip
+    for job, key, missing in ((clip, "video", "das Video gibt es nicht (mehr)"),
+                              (piece, "music", "das Musikstück gibt es nicht (mehr)")):
+        if job is None or not visible(job) or job["state"] != "done" or not job.get(key):
+            raise Refused(missing)
+    if mix not in SCORE_MIXES:
+        raise Refused("unbekannte Mischung")
+    src, p = job_path(clip["id"]) / "result.mp4", job_path(piece["id"])
+    sound = p / "result.flac" if (p / "result.flac").is_file() else p / "result.mp3"
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration", "-of",
+                        "csv=p=0", str(src)], capture_output=True, text=True, timeout=30)
+    try:
+        length = float(r.stdout.strip().splitlines()[0].rstrip(","))
+    except (ValueError, IndexError):
+        raise RuntimeError("ffprobe: " + (r.stderr.strip()[-200:] or "no length")) from None
+    own = mean_volume(src, length) if mix != "only" else None      # a silent clip: the music alone
+    gain = (SCORE_LEVEL if own is None else own + SCORE_MIXES[mix][1]) - (mean_volume(sound, length) or SCORE_LEVEL)
+    loop = piece.get("loop") and not piece["loop"].get("failed")
+    fade = min(1.5, length / 4)
+    music = (f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={gain:.2f}dB,"
+             f"afade=t=out:st={length - fade:.3f}:d={fade:.3f},apad[m]")
+    if own is None:
+        graph = music + ";[m]alimiter=limit=0.95:level=0[a]"
+    else:
+        graph = (music + ";[0:a:0]aresample=48000,aformat=channel_layouts=stereo,apad[o];"
+                 "[o][m]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=0[a]")
+    started = time.time()
+    jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+    d = job_path(jid)
+    d.mkdir(parents=True)
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), *(["-stream_loop", "-1"] if loop else []),
+                            "-i", str(sound), "-filter_complex", graph, "-map", "0:v:0", "-map", "[a]", "-c:v", "copy",
+                            "-c:a", "aac", "-b:a", "192k", "-t", f"{length:.4f}", "-map_metadata", "-1",
+                            "-movflags", "+faststart", str(d / "result.mp4")], capture_output=True, timeout=300)
+        if r.returncode != 0:
+            raise RuntimeError("ffmpeg: " + r.stderr.decode(errors="replace").strip()[-300:])
+        poster(d)
+        first = next((x for x in (s.strip() for s in (piece["music"].get("lyrics") or "").splitlines())
+                      if x and not x.startswith("[")), "")
+        job = {"action": "score", "label": "Mit Musik", "text": piece.get("text") or first or INSTRUMENTAL_STYLES.get(piece["music"].get("style"), ("",))[0], "video": True, "png": False,
+               "seconds": clip.get("seconds") or round(length), "result_size": clip.get("result_size"),
+               "model_label": SCORE_MIXES[mix][0], "parent": clip["id"], "score": {"music": piece["id"], "mix": mix},
+               "id": jid, "state": "done", "created": started, "started": started, "finished": time.time()}
+        if current_user():
+            job["user"] = current_user()
+        with _jobs_lock:
+            write_job(job)
+    except BaseException:
+        shutil.rmtree(d, ignore_errors=True)
+        raise
+    app.logger.info("job %s score (%s): %.1f s", jid, mix, time.time() - started)
+    return job
 
 
 def music_prompt(job):
@@ -2383,6 +2462,12 @@ def make_jobs():
             return jsonify([public(j) for j in jobs])
         if action == "music":
             return jsonify([public(j) for j in music_jobs(f, text)])
+        if action == "score":
+            try:
+                return jsonify([public(score_job(f))])
+            except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+                app.logger.warning("score: %s", e)
+                return error("Das Zusammenfügen hat nicht geklappt", 500)
         if action in ("check", "repair"):
             return jsonify([public(repair_job(action, f))])
         if action in RECIPES:

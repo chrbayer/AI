@@ -1804,6 +1804,51 @@ class Darkroom(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             musicloop.find(x[:10 * rate], 60, rate // 4)
 
+    @unittest.skipIf(shutil.which("ffmpeg") is None, "needs ffmpeg")
+    def test_a_clip_gets_music_at_once_and_keeps_its_picture(self):
+        import subprocess
+
+        def made(name, fields, *args):
+            d = darkroom.job_path(name)
+            d.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *args], cwd=d, check=True)
+            darkroom.write_job(dict({"id": name, "state": "done", "created": 1, "label": "x", "action": "x"}, **fields))
+            return d
+
+        def frames(d):
+            return subprocess.run(["ffmpeg", "-v", "error", "-i", str(d / "result.mp4"), "-map", "0:v", "-c", "copy", "-f", "md5", "-"],
+                                  capture_output=True, text=True).stdout
+        clip = made("20260101-000000-aaaaaa", {"video": True, "seconds": 3, "result_size": [64, 48]},
+                    "-f", "lavfi", "-i", "testsrc=size=64x48:rate=24:duration=3", "-f", "lavfi", "-i",
+                    "sine=frequency=300:duration=3,volume=-20dB", "-shortest", "result.mp4")
+        made("20260101-000000-bbbbbb", {"music": {"kind": "instrumental"}, "text": "Trommeln", "loop": {"seconds": 1, "match": 0.1}},
+             "-f", "lavfi", "-i", "sine=frequency=900:duration=1", "result.flac")
+
+        def ask(video="20260101-000000-aaaaaa", music="20260101-000000-bbbbbb", mix="only"):
+            return self.post(action="score", video=video, music=music, mix=mix)
+
+        def level(jid, hz, at):                                            # how loud this tone is there
+            r = subprocess.run(["ffmpeg", "-hide_banner", "-ss", str(at), "-t", "0.5", "-i", str(darkroom.job_path(jid) / "result.mp4"),
+                                "-af", f"bandpass=f={hz}:w=60,volumedetect", "-f", "null", "-"], capture_output=True, text=True)
+            return float(re.search(r"mean_volume: (-?[\d.]+)", r.stderr)[1])
+        jobs = {}
+        for mix in ("only", "under", "equal"):
+            r = ask(mix=mix)
+            self.assertEqual(r.status_code, 200, r.get_json())
+            job = r.get_json()[0]
+            jobs[mix] = job["id"]
+            self.assertEqual((job["state"], job["text"], job["parent"], job["result_size"]),
+                             ("done", "Trommeln", "20260101-000000-aaaaaa", [64, 48]))
+            self.assertEqual(frames(darkroom.job_path(job["id"])), frames(clip))       # the picture untouched
+        self.assertGreater(level(jobs["only"], 900, 1.2), -25)             # past the piece's 1 s: the loop goes round
+        self.assertLess(level(jobs["only"], 300, 1.2), level(jobs["equal"], 300, 1.2) - 15)     # the clip's own sound is gone
+        self.assertAlmostEqual(level(jobs["equal"], 900, 1.2) - level(jobs["under"], 900, 1.2), 12, delta=2)
+        self.assertLess(level(jobs["only"], 900, 2.5), level(jobs["only"], 900, 1.2) - 3)       # faded out
+        again = ask(video=jobs["only"], mix="under").get_json()[0]         # other music: from the clip as it was
+        self.assertEqual(again["parent"], "20260101-000000-aaaaaa")
+        for bad in ({"video": "20260101-000000-bbbbbb"}, {"music": "20260101-000000-aaaaaa"}, {"mix": "x"}, {"video": "../x"}):
+            self.assertEqual(ask(**bad).status_code, 400, bad)
+
     def test_music_refuses_what_it_cannot_make(self):
         for form in ({"model": "song", "style": "pop"}, {"model": "song", "lyrics": "la"}, {"model": "nope"},
                      {"model": "instrumental"}, {"model": "instrumental", "category": "sfx", "style": "film"},

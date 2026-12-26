@@ -307,6 +307,16 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .tpllist h4 { font-size: 13px; color: var(--muted); margin: 14px 2px 6px; font-weight: 650; }
 .tpl { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--panel);
        border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.tpl[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tpl.media { display: flex; align-items: center; gap: 12px; }
+.tpl.media > span:last-child { display: block; min-width: 0; flex: 1; margin: 0; }
+.tpl.media b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.tpl.media img, .tpl.media .ph { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 9px; background: var(--bg);
+  display: grid; place-items: center; font-size: 22px; margin: 0; }
+#scoreBg { z-index: 60; } #scoreSheet { z-index: 61; }      /* opened over the viewer */
+#scorePlayer { width: 100%; height: 44px; }
+.scorefoot { padding: 10px 0 calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.scorefoot .err { margin: 6px 0 0; min-height: 0; }
 .tpl b { display: block; font-size: 15px; }
 .tpl span { display: block; font-size: 13px; color: var(--muted); line-height: 1.3; margin-top: 2px;
             display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -636,6 +646,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
     <button type="button" class="primary hidden" id="vRepair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Reparieren</button>
     <button type="button" id="vMore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Weiter&nbsp;bearbeiten</button>
     <button type="button" class="hidden" id="vSing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg>Foto singt es</button>
+    <button type="button" class="hidden" id="vScore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg><span></span></button>
     <button type="button" id="vAgain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Nochmal</button>
     <button type="button" id="vDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>Löschen</button>
   </div>
@@ -692,6 +703,22 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   <div class="tpllist" id="tplList"></div>
 </div>
 
+<div class="sheet-bg" id="scoreBg"></div>
+<div class="sheet tall" id="scoreSheet" role="dialog" aria-modal="true">
+  <div class="tplhead">
+    <div class="labelrow"><h3 style="margin:0" id="scoreTitle"></h3><button class="link" id="scoreClose" type="button">Schließen</button></div>
+    <audio id="scorePlayer" controls preload="none"></audio>
+  </div>
+  <div class="tpllist" id="scoreList"></div>
+  <div class="scorefoot">
+    <div class="seg small" id="scoreMix">
+      <button type="button" data-m="only">Nur Musik</button><button type="button" data-m="under">Musik leise</button>
+      <button type="button" data-m="equal">Gleich laut</button>
+    </div>
+    <p class="err" id="scoreErr"></p>
+    <button class="btn primary" id="scoreOk" type="button">Zusammenfügen</button>
+  </div>
+</div>
 <div class="sheet-bg" id="saveBg"></div>
 <div class="sheet" id="saveSheet" role="dialog" aria-modal="true">
   <h3>Als Vorlage speichern</h3>
@@ -750,6 +777,10 @@ const EN = {
   "Bitte einen Stil wählen oder die Musik beschreiben": "Please choose a style or describe the music",
   "Dauert {d}. Das Stück kommt in den Verlauf.": "Takes {d}. The piece goes into the history.",
   "{n} Stücke nacheinander, je {d}. Jedes kommt einzeln in den Verlauf.": "{n} pieces one after the other, {d} each. Each goes into the history on its own.",
+  "Musik dazu": "Add music", "Andere Musik": "Other music", "Unter ein Video legen": "Put under a video",
+  "Nur Musik": "Music only", "Musik leise": "Music low", "Gleich laut": "Equally loud", "Zusammenfügen": "Put together",
+  "Noch keine Musik – unter „Musik“ ein Stück machen, dann hierher zurück.": "No music yet – make a piece under “Music”, then come back.",
+  "Noch keine Videos – erst eines machen, dann hierher zurück.": "No videos yet – make one first, then come back.",
   "Endlosschleife": "Endless loop", "Ohne Schluss, das Ende geht in den Anfang über – für Spiele und Videos": "No ending, the end runs on into the beginning – for games and videos",
   "Endlosschleife.": "Endless loop.", "Übergang anhören": "Hear the join", "■ Stopp": "■ Stop",
   "Endlosschleife. Der Übergang könnte auffallen – bitte anhören.": "Endless loop. The join may be noticeable – please listen.",
@@ -1265,10 +1296,11 @@ function musicFields() {
   return out;
 }
 
-// What a job says of itself: its text, or a song's first line.
+// What a job says of itself: its text, or a song's first line, or a piece's style.
 function wordsOf(j) {
   if (j.text || !j.music) return j.text || "";
-  return (j.music.lyrics || "").split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("[")) || "";
+  return (j.music.lyrics || "").split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("["))
+    || ((S.music.offer ? S.music.offer.instrumental_styles : []).find(([k]) => k === j.music.style) || [])[1] || "";
 }
 
 function showMusic(job) {
@@ -1332,6 +1364,75 @@ function stopSeam() {
   if (!S.seam) return;
   S.seam.ctx.close(); S.seam = null;
   if ($("seamBtn")) $("seamBtn").textContent = t("Übergang anhören");
+}
+
+// Musik dazu, and Unter ein Video legen: a clip and a piece, one of them open in
+// the viewer, the other chosen here; the server puts them together at once.
+async function openScore(job) {
+  const pick = job.music ? "video" : "music";        // what is still to be chosen
+  S.score = { pick, video: job.video ? job.id : "", music: job.music ? job.id : job.score ? job.score.music : "",
+              mix: job.score ? job.score.mix : recall("scoreMix") || "only" };
+  for (const m of $("stage").querySelectorAll("video, audio")) m.pause();
+  stopSeam();
+  $("scoreTitle").textContent = t(pick === "music" ? "Musik dazu" : "Unter ein Video legen");
+  $("scoreErr").textContent = ""; $("scoreList").replaceChildren(); press("scoreMix", "m", S.score.mix);
+  show("scorePlayer", pick === "music"); $("scorePlayer").removeAttribute("src");
+  $("scoreOk").disabled = true;
+  $("scoreSheet").classList.add("on"); $("scoreBg").classList.add("on");
+  let r;
+  try { r = await api("/archive?limit=200&kind=" + pick); } catch (e) { $("scoreErr").textContent = e.message; return; }
+  if (!S.score || S.score.pick !== pick) return;
+  const items = r.items.filter((j) => j.state === "done");
+  if (!items.length) {
+    const p = document.createElement("p");
+    p.textContent = t(pick === "music" ? "Noch keine Musik – unter „Musik“ ein Stück machen, dann hierher zurück."
+                                       : "Noch keine Videos – erst eines machen, dann hierher zurück.");
+    $("scoreList").appendChild(p);
+  }
+  for (const j of items) $("scoreList").appendChild(scoreRow(j, pick));
+  if (!items.some((j) => j.id === S.score[pick])) S.score[pick] = "";
+  chooseScore();
+}
+
+function scoreRow(j, pick) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "tpl media"; b.dataset.id = j.id;
+  let pic;
+  if (pick === "music") { pic = document.createElement("span"); pic.className = "ph"; pic.textContent = "♪"; }
+  else { pic = document.createElement("img"); pic.loading = "lazy"; pic.alt = ""; pic.src = `${API}/jobs/${j.id}/result?thumb=1`; }
+  const words = document.createElement("span"), title = document.createElement("b"), sub = document.createElement("span");
+  title.textContent = wordsOf(j) || j.label;
+  sub.textContent = [j.loop && !j.loop.failed ? t("Endlosschleife") : j.music ? j.model_label : j.label,
+                     clock(j.loop && j.loop.seconds ? Math.round(j.loop.seconds) : j.seconds),
+                     new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })].join(" · ");
+  words.append(title, sub); b.append(pic, words);
+  b.onclick = () => {
+    S.score[pick] = j.id; chooseScore();
+    if (pick === "music") { $("scorePlayer").src = `${API}/jobs/${j.id}/result`; $("scorePlayer").play().catch(() => {}); }
+  };
+  return b;
+}
+
+function chooseScore() {
+  press("scoreList", "id", S.score[S.score.pick]);
+  $("scoreOk").disabled = !(S.score.video && S.score.music);
+}
+
+function closeScore() {
+  if (!S.score) return;
+  S.score = null; $("scorePlayer").pause();
+  $("scoreSheet").classList.remove("on"); $("scoreBg").classList.remove("on");
+}
+
+async function makeScore() {
+  const s = S.score, fd = new FormData();
+  for (const [k, v] of [["action", "score"], ["video", s.video], ["music", s.music], ["mix", s.mix]]) fd.append(k, v);
+  store("scoreMix", s.mix);
+  $("scoreOk").disabled = true; $("scoreErr").textContent = ""; $("scorePlayer").pause();
+  try {
+    const [job] = await api("/jobs", { method: "POST", body: fd });
+    await refreshJobs();
+    closeScore(); closeViewer(); openViewer(job.id);
+  } catch (e) { $("scoreErr").textContent = e.message; $("scoreOk").disabled = false; }
 }
 
 // Foto singt es: the song to Singen lassen, which takes its first songMax seconds.
@@ -2204,6 +2305,8 @@ function openViewer(id) {
   $("vBar").scrollLeft = 0;
   show("vAgain", job.action === "generate" || !!job.music || S.actions.some((x) => x.id === job.action));
   show("vSing", done && !!job.music && !!job.music.lyrics && S.actions.some((x) => x.id === "sing" && x.available !== false));
+  show("vScore", done && !!(job.music || job.video));
+  $("vScore").querySelector("span").textContent = t(job.music ? "Unter ein Video legen" : job.score ? "Andere Musik" : "Musik dazu");
   if (job.video || job.music) $("vMore").style.visibility = "hidden";        // a clip is no picture to edit on
   // Fehler suchen: for every picture a model made or changed — not a clip, not a check, not one cut out
   const checkable = done && !job.video && !job.music && !job.png && job.action !== "check";
@@ -2253,7 +2356,7 @@ function info(job) {
   if (job.music) return [clock(job.loop && job.loop.seconds ? Math.round(job.loop.seconds) : job.seconds), job.model_label, job.music.bpm && job.music.bpm + " BPM", elapsed(job)].filter(Boolean).join(" · ");
   if (job.video) parts.push(job.seconds + " s");
   if (job.model_label) parts.push(job.model_label);
-  if (job.video || (!job.model_label && job.action !== "generate")) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
+  if ((job.video && !job.score) || (!job.model_label && job.action !== "generate")) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
   if (job.uncensored) parts.push(t("unzensiert"));
   if (job.started && job.finished) parts.push(elapsed(job));
   if (job.action === "check") return (job.artifacts.length ? t("{n} Stelle(n) gefunden – abwählen, was gesund ist", { n: job.artifacts.length })
@@ -2867,6 +2970,9 @@ $("cloneOpen").onclick = cloneOpen;
 $("speakBtn").onclick = speakText;
 $("songBtn").onclick = makeSong;
 $("vSing").onclick = singIt;
+$("vScore").onclick = () => openScore(jobById(S.viewing.id));
+$("scoreClose").onclick = $("scoreBg").onclick = closeScore; $("scoreOk").onclick = makeScore;
+for (const b of $("scoreMix").children) b.onclick = () => { S.score.mix = b.dataset.m; press("scoreMix", "m", S.score.mix); };
 $("musicLoop").onchange = () => { S.music.loop = $("musicLoop").checked; renderMusic(); };
 for (const b of $("musicCount").children) b.onclick = () => { S.music.count = Number(b.dataset.n); renderMusic(); };
 $("musicText").addEventListener("input", () => { E.before.musictext = null; updateSave(); });
@@ -2945,7 +3051,7 @@ for (const b of $("archKind").children) b.onclick = () => {
   loadArchive(false);
 };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!S.viewing) closeArchive(); closeViewer(); closeSheet(); closePainter(); closeTemplates(); closeCropper(); } });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!S.viewing) closeArchive(); closeViewer(); closeScore(); closeSheet(); closePainter(); closeTemplates(); closeCropper(); } });
 // Pictures dragged onto the page or pasted (Ctrl+V), as if picked from the
 // gallery: onto the second photo's field when dropped there, else as the
 // picture to edit. Not while a layer, the archive or a sheet is open.
@@ -2993,7 +3099,7 @@ function stepViewer(d) {
   if (i >= 0 && list[i + d]) openViewer(list[i + d].id);
 }
 window.addEventListener("keydown", (e) => {
-  if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !S.viewing || e.target.closest?.("input, textarea")
+  if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !S.viewing || S.score || e.target.closest?.("input, textarea")
       || document.querySelector("#painter.on, #cropper.on, .sheet.on")) return;
   e.preventDefault(); stepViewer(e.key === "ArrowLeft" ? -1 : 1);
 });
