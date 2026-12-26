@@ -2202,7 +2202,7 @@ llmctl update comfy --master          # master instead of the releases (download
   translated by Darkroom's language model (`LLMCTL_DARKROOM_EXPAND_MODEL`),
   started for it when it does not run and stopped again; the English is
   printed and kept in `ambience_english.json` beside the takes. Without
-  ~32 GiB free the text goes on as written, with a note. Until 1.122 the text went through the workflow's Qwen3.5
+  ~32 GiB free the text goes on as written, with a note. Until 1.122.0 the text went through the workflow's Qwen3.5
   first, which fails in ComfyUI with `--disable-async-offload`
   ([#18414](https://github.com/Comfy-Org/ComfyUI/issues/18414)): no
   ambience at all; and the takes fell silent 0.6 s before the video ended.
