@@ -1132,15 +1132,20 @@ function settle(list, current) {
 }
 
 // ── Bearbeiten ───────────────────────────────────────────
+const D = { texts: {}, kept: [], ready: false };     // see "what was typed and chosen, kept"
 function chooseAction(id, quiet) {
   const a = S.actions.find((x) => x.id === id && x.available !== false) || S.actions.find((x) => x.available !== false);
   if (!a) return;
-  if (S.action !== a.id && !quiet) { $("text").value = ""; E.before.edit = null; }
+  if (S.action && S.action !== a.id) {             // each action keeps its own text
+    D.texts[S.action] = $("text").value;
+    if (!quiet) { $("text").value = D.texts[a.id] || ""; E.before.edit = null; }
+  }
   S.action = a.id; store("action", a.id);
   renderEdit();
 }
 
 function renderEdit() {
+  keepPictures();
   const a = S.actions.find((x) => x.id === S.action);
   if (!a) { renderGo(); return; }
   for (const b of $("actions").querySelectorAll(".action")) b.setAttribute("aria-pressed", String(b.dataset.id === a.id));
@@ -1516,6 +1521,10 @@ async function loadFiles(files, slot) {
   }
   if (!list.length) { $("formErr").textContent = t("Das Bild lässt sich nicht öffnen."); return; }
   if (files.length > BATCH_MAX) toast(t("Höchstens {n} Fotos auf einmal – die ersten {n} sind gewählt.", { n: BATCH_MAX }), 4000);
+  showBatch(list);
+}
+
+function showBatch(list) {
   setSource(list[0]); S.batch = list;
   const box = $("batchThumbs"); box.innerHTML = "";
   for (const p of list) { const im = document.createElement("img"); im.src = p.url; im.alt = ""; box.appendChild(im); }
@@ -2300,7 +2309,7 @@ function openViewer(id) {
   const job = jobById(id);
   if (!job) return;
   S.viewing = { id, state: job.state };
-  if (location.hash !== "#job=" + id) history.replaceState(null, "", "#job=" + id);
+  if (location.hash !== "#job=" + id) history.replaceState(history.state, "", "#job=" + id);
   $("viewer").classList.add("on");
   document.body.style.overflow = "hidden";
   $("vTitle").textContent = job.label + (wordsOf(job) ? " · " + wordsOf(job) : "");
@@ -2382,6 +2391,7 @@ function updateWaiting(job) {
   const later = t("Du kannst die Seite schließen – das Ergebnis kommt in den Verlauf.");
   $("vHint").textContent = stopping ? t("ComfyUI hält nach dem laufenden Schritt an.")
     : job.state === "queued" && job.after ? t("Wartet auf den Schritt davor.")
+    : job.state === "queued" && job.phase ? job.phase + " " + later
     : job.state === "queued" && job.ahead ? t("Vorher ist noch etwas anderes dran.")
     : job.state === "queued" ? later
     : job.phase ? job.phase + " " + later
@@ -2601,7 +2611,7 @@ function closeViewer() {
   for (const m of $("stage").querySelectorAll("video, audio")) { m.pause(); m.removeAttribute("src"); m.load(); }
   $("stage").innerHTML = "";
   $("viewer").classList.remove("on", "checking"); show("vFound", false); document.body.style.overflow = ""; S.viewing = null;
-  if (location.hash) history.replaceState(null, "", location.pathname);
+  if (location.hash) history.replaceState(history.state, "", location.pathname);
 }
 
 async function save() {
@@ -2624,7 +2634,7 @@ function continueWith() {
   const job = jobById(S.viewing.id);
   setSource({ from: job.id, url: `${API}/jobs/${job.id}/result`, w: job.result_size && job.result_size[0], h: job.result_size && job.result_size[1] });
   setMode("edit");
-  $("text").value = ""; E.before.edit = null; updateSave();     // the wish was for the step before
+  D.texts = {}; $("text").value = ""; E.before.edit = null; updateSave();     // the wishes were for the step before
   closeViewer(); window.scrollTo({ top: 0, behavior: "smooth" });
   toast(t("Ergebnis ist jetzt das Ausgangsbild – nächste Aktion wählen."));
 }
@@ -2926,7 +2936,7 @@ async function openFromHash() {
   // shared from the phone's gallery: the pictures from the inbox, as source pictures
   const sh = location.hash.match(/^#share=([0-9a-f,]+)$/);
   if (sh) {
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(history.state, "", location.pathname);
     const files = [];
     for (const id of sh[1].split(",")) {
       try {
@@ -3057,7 +3067,7 @@ for (const b of $("archKind").children) b.onclick = () => {
   loadArchive(false);
 };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!S.viewing) closeArchive(); closeViewer(); closeScore(); closeSheet(); closePainter(); closeTemplates(); closeCropper(); } });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTop(); });
 // Pictures dragged onto the page or pasted (Ctrl+V), as if picked from the
 // gallery: onto the second photo's field when dropped there, else as the
 // picture to edit. Not while a layer, the archive or a sheet is open.
@@ -3111,6 +3121,101 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("hashchange", openFromHash);
 
+// The phone's back button closes what is open, topmost first, instead of
+// leaving the page: while anything is open the page stands one step further in
+// the browser's history; closed by its own button, that step is taken back.
+const CLOSERS = [["scoreSheet", closeScore], ["saveSheet", closeSave], ["tplSheet", closeTemplates], ["sheet", closeSheet],
+                 ["painter", closePainter], ["cropper", closeCropper], ["viewer", closeViewer], ["archive", closeArchive]];
+function closeTop() {
+  const top = CLOSERS.find(([id]) => $(id).classList.contains("on"));
+  if (top) top[1]();
+  return !!top;
+}
+let steppingBack = false;
+function syncHistory() {
+  if (steppingBack) return;
+  const inside = !!(history.state && history.state.open);
+  if (covered() && !inside) {
+    const url = location.href;
+    if (location.hash) history.replaceState(null, "", location.pathname);
+    history.pushState({ open: true }, "", url);
+  } else if (!covered() && inside) { steppingBack = true; history.back(); }
+}
+window.addEventListener("popstate", () => {
+  if (steppingBack) steppingBack = false;
+  else if (!/^#(job|share)=/.test(location.hash)) closeTop();     // a link to a job: hashchange opens it
+  syncHistory();
+});
+{ const seen = new MutationObserver(syncHistory);
+  for (const [id] of CLOSERS) seen.observe($(id), { attributes: true, attributeFilter: ["class"] }); }
+
+// ── what was typed and chosen, kept ──────────────────────
+// Over a reload — and the phone throws a page in the background away on its
+// own: the texts in localStorage, pictures, mark and voice in IndexedDB. On
+// this device only, for a day.
+const KEPT_FIELDS = ["genText", "musicText", "musicLyrics", "lyrics", "speakText"], KEPT_FOR = 86400000;
+function keepTexts() {
+  if (!D.ready) return;
+  if (S.action) D.texts[S.action] = $("text").value;
+  store("draft", JSON.stringify({ at: Date.now(), texts: D.texts, fields: Object.fromEntries(KEPT_FIELDS.map((id) => [id, $(id).value])) }));
+}
+let typing = 0;
+document.addEventListener("input", (e) => { if (e.target.matches("textarea")) { clearTimeout(typing); typing = setTimeout(keepTexts, 400); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) keepTexts(); });
+window.addEventListener("pagehide", keepTexts);
+
+function shelf(mode, work) {
+  return new Promise((ok, bad) => {
+    const open = indexedDB.open("darkroom", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("draft");
+    open.onerror = () => bad(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("draft", mode), r = work(tx.objectStore("draft"));
+      tx.oncomplete = () => { open.result.close(); ok(r.result); };
+      tx.onerror = tx.onabort = () => { open.result.close(); bad(tx.error); };
+    };
+  });
+}
+function keepPictures() {
+  if (!D.ready) return;
+  const now = [S.source, S.source2, S.batch, S.mask, S.voice];
+  if (now.every((x, i) => x === D.kept[i])) return;
+  D.kept = now;
+  const bare = (p) => p && { blob: p.blob, from: p.from, w: p.w, h: p.h };
+  const v = S.voice && { blob: S.voice.blob, name: S.voice.name, song: S.voice.song };
+  const all = { at: Date.now(), source: bare(S.source), source2: bare(S.source2), batch: S.batch && S.batch.map(bare),
+                mask: S.mask, strokes: S.mask ? P.strokes : [], voice: v };
+  shelf("readwrite", (s) => (S.source || S.source2 || S.voice ? s.put(all, "pictures") : s.delete("pictures"))).catch(() => {});
+}
+async function restoreDraft() {
+  const fresh = (d) => d && Date.now() - d.at < KEPT_FOR;
+  try {
+    const d = JSON.parse(recall("draft") || "null");
+    if (fresh(d)) {
+      D.texts = Object.assign({}, d.texts, D.texts);
+      if (!$("text").value) $("text").value = D.texts[S.action] || "";
+      for (const id of KEPT_FIELDS) if (!$(id).value) $(id).value = d.fields[id] || "";
+    }
+  } catch (e) {}
+  try {
+    const d = D.shared ? null : await shelf("readonly", (s) => s.get("pictures"));
+    if (fresh(d) && !S.source && !S.source2 && !S.voice) {
+      const whole = (p) => Object.assign({}, p, { url: p.blob ? URL.createObjectURL(p.blob) : `${API}/jobs/${p.from}/result` });
+      // an earlier result may have been deleted meanwhile
+      const there = async (p) => p && (p.blob || (await fetch(`${API}/jobs/${p.from}`)).ok) ? whole(p) : null;
+      if (d.batch) showBatch(d.batch.map(whole));
+      else {
+        const one = await there(d.source), two = await there(d.source2);
+        if (one) { setSource(one); if (d.mask) { S.mask = d.mask; P.strokes = d.strokes || []; } }
+        if (two) setSource2(two);
+      }
+      if (d.voice) await setVoice(d.voice.blob, d.voice.name, d.voice.song);
+    }
+  } catch (e) {}
+  D.ready = true;
+  updateSave(); renderEdit();
+}
+
 translatePage();
 $("helpBtn").href = "/darkroom/help?lang=" + LANG; $("genHelp").href = "/darkroom/help?lang=" + LANG + "#create";
 $("musicHelp").href = "/darkroom/help?lang=" + LANG + "#music";
@@ -3123,8 +3228,8 @@ S.genQuality = recall("genQuality") === "best" ? "best" : "fast";
 S.style = recall("style") || S.style;
 $("unc").checked = S.unc = recall("unc") === "1";
 setMode(["generate", "music"].includes(recall("mode")) ? recall("mode") : "edit");
-loadActions();
-tick().then(openFromHash);
+D.shared = location.hash.startsWith("#share=");     // photos just shared: not those from before
+Promise.all([loadActions().then(restoreDraft), tick()]).then(openFromHash);
 initPush();
 </script>
 </body>

@@ -560,6 +560,7 @@ EN = {
     # what a job keeps
     "Erzeugt": "Created", "Fehlersuche": "Find flaws", "Repariert": "Repaired", "Form behalten": "Keep shape",
     "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "Wird abgebrochen …": "Cancelling …",
+    "Wartet, bis ComfyUI läuft.": "Waits until ComfyUI runs.",
     "ComfyUI läuft nicht (mehr)": "ComfyUI is not running (any more)",
     "Vision-Modell startet (ComfyUI gibt dafür seinen Speicher frei) …":
         "Vision model starting (ComfyUI frees its memory for it) …",
@@ -956,6 +957,8 @@ def claim(jid):
         if job is None or job["state"] != "queued":
             return None
         job.update(state="running", started=time.time())
+        if job.get("phase") == WAITS:
+            job["phase"] = None
         write_job(job)
         return job
 
@@ -1424,10 +1427,53 @@ def poster(d):
         app.logger.warning("poster: %s", r.stderr.decode(errors="replace")[-200:])
 
 
+_resumed = set()                               # taken over from before a restart
+WAITS = "Wartet, bis ComfyUI läuft."
+
+
+def resume_jobs():
+    """What waited when the server last stopped waits again, in its order; the
+    one that ran starts anew — once: a job that brought the server down twice
+    is not tried a third time."""
+    for job in sorted((j for j in all_jobs() if j["state"] in ("queued", "running")), key=lambda j: j["created"]):
+        if job["state"] == "running":
+            if job.get("phase") == "Wird abgebrochen …":
+                update_job(job["id"], state="failed", finished=time.time(), error="Abgebrochen", cancelled=True)
+                continue
+            if job.get("restarted"):
+                update_job(job["id"], state="failed", finished=time.time(),
+                           error="vom Neustart des Servers unterbrochen")
+                continue
+            update_job(job["id"], state="queued", started=None, phase=None, restarted=True)
+        _resumed.add(job["id"])
+        _queue.put(job["id"])
+
+
+def await_comfy(jid, pause=3):
+    """After a restart of the whole computer ComfyUI may not run yet: a job
+    from before waits for it instead of failing. (A new one is only sent with
+    ComfyUI up.)"""
+    while not all(api_status()):
+        job = read_job(jid)
+        if job is None or job["state"] != "queued":
+            return
+        if job.get("phase") != WAITS:
+            with _jobs_lock:
+                job = read_job(jid)
+                if job is None or job["state"] != "queued":
+                    return
+                job["phase"] = WAITS
+                write_job(job)
+        time.sleep(pause)
+
+
 def worker():
     while True:
         jid = _queue.get()
         try:
+            if jid in _resumed:
+                _resumed.discard(jid)
+                await_comfy(jid)
             run_job(jid)
         except Exception:                                         # noqa: BLE001
             app.logger.exception("job %s", jid)
@@ -2977,10 +3023,7 @@ def main():
     p.parse_args(namespace=ARGS)
     ARGS.api, ARGS.comfy = ARGS.api.rstrip("/"), ARGS.comfy.rstrip("/")
     jobs_dir().mkdir(parents=True, exist_ok=True)
-    # What was queued or running when the server last stopped is not coming back.
-    for job in all_jobs():
-        if job["state"] in ("queued", "running"):
-            update_job(job["id"], state="failed", error="vom Neustart des Servers unterbrochen")
+    resume_jobs()
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=janitor, daemon=True).start()
     print(f"Darkroom on http://{ARGS.host}:{ARGS.port}/darkroom — image API {ARGS.api}, "

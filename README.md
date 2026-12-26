@@ -2781,6 +2781,15 @@ ice cave and took a picture frame for a 10° tilt. *Done* makes the cut-out the
 source picture — in the browser, on a canvas, nothing goes to the server
 until the job.
 
+**Nothing is lost.** Each action keeps its own text while another is looked
+at. Texts, photos, the marked spot and the voice or song also survive a
+reload — a phone throws a page in the background away on its own — for a day,
+in the browser only (localStorage and IndexedDB). The phone's back button
+closes what is open, topmost first, instead of leaving the page. When the
+server restarts, after an update say, waiting jobs keep their place and the
+one that ran starts anew, once; after a restart of the computer they wait
+until ComfyUI runs.
+
 **Favourites.** ☆ in the viewer stars a result: the history lists it beside
 the newest 25; *☆ Favourites* (*Favoriten*) over the history shows only them.
 

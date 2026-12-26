@@ -1175,6 +1175,43 @@ class Darkroom(unittest.TestCase):
         while not darkroom._queue.empty():
             darkroom._queue.get_nowait()
 
+    def test_a_restart_takes_the_waiting_jobs_over(self):
+        from unittest import mock
+        made = [darkroom.new_job({"action": "edit", "label": str(i), "text": "t"})["id"] for i in range(5)]
+        for n, i in enumerate(made):
+            darkroom.update_job(i, created=100 + n)
+        darkroom.update_job(made[0], state="done")
+        darkroom.update_job(made[1], state="running", started=1, phase="x")
+        darkroom.update_job(made[3], state="running", started=1, restarted=True)      # brought it down twice
+        darkroom.update_job(made[4], state="running", started=1, phase="Wird abgebrochen …")
+
+        def drain():
+            out = []
+            while not darkroom._queue.empty():
+                out.append(darkroom._queue.get_nowait())
+            return out
+        drain()
+        try:
+            darkroom.resume_jobs()
+            self.assertEqual(drain(), [made[1], made[2]])              # in their order, the one that ran first
+            states = [darkroom.read_job(i) for i in made]
+            self.assertEqual([j["state"] for j in states], ["done", "queued", "queued", "failed", "failed"])
+            self.assertIsNone(states[1]["started"])
+            self.assertTrue(states[4]["cancelled"])
+            # ComfyUI not up yet: it waits and says so, then runs
+            ups = iter([(True, False), (False, False), (True, True)])
+            with mock.patch.object(darkroom, "api_status", lambda: next(ups)):
+                darkroom.await_comfy(made[2], pause=0)
+            self.assertEqual(darkroom.read_job(made[2])["phase"], darkroom.WAITS)
+            self.assertIsNone(darkroom.claim(made[2])["phase"])
+            # cancelled while it waits: no longer waited for
+            darkroom.update_job(made[1], state="failed", cancelled=True)
+            with mock.patch.object(darkroom, "api_status", lambda: (False, False)):
+                darkroom.await_comfy(made[1], pause=0)
+        finally:
+            drain()
+            darkroom._resumed.clear()
+
     def test_a_recipe_is_a_job_per_step_each_on_the_one_before(self):
         from unittest import mock
         jobs = self.post(action="recipe-old", quality="best", image=self.jpeg(640, 480)).get_json()
