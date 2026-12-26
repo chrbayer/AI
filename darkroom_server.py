@@ -1547,6 +1547,23 @@ MUSIC_LYRICS_SYSTEM = (
     "written out again. Only the lyrics: no title, no preamble, no quotes, no explanation; never ask back.")
 # ✨ Text vorschlagen for Sprechen lassen: the words the photo says, short enough
 # for the voice's VOICE_MAX seconds.
+# Ausbauen for Musik's description; what the form says already (style, voice) is given along.
+MUSIC_TEXT_SYSTEM = (
+    "You spell out a short description of {what} for an audio model. Write in {lang}, one flowing description of 25 "
+    "to 45 words: {tell}. Keep everything the wish says, from beginning to end, and add only what fits it: a "
+    "calm wish stays calm to the end, whatever is usual in the genre. {never} Never name artists or "
+    "existing works, nor BPM figures or keys. Only the description: no title, no preamble, no quotes, no "
+    "explanation; never ask back.")
+MUSIC_TEXT_KINDS = {                               # what it is, what to tell of it, what to leave out
+    "song": ("a song", "mood, tempo in words, instruments, how it is sung", "Write no lyrics."),
+    "music": ("an instrumental piece of music", "mood, tempo in words, instruments, how it develops",
+              "There is no singing in it."),
+    "instrument": ("a recording of one single instrument", "the instrument, its sound, the way it is played, the room",
+                   "No other instrument and no singing."),
+    "sfx": ("a sound recording", "what is heard, near and far, its character and how it changes, the room or place",
+            "No music and no speech, unless the wish asks for it."),
+}
+
 SPEECH_SYSTEM = (
     "You write what the person in the photo says to the camera: a short spoken message in {lang}, at most "
     "{chars} characters, about {seconds} seconds spoken — about the wish, or, without one, a warm message that "
@@ -1793,14 +1810,19 @@ def expand_text():
         action, text = f.get("action", ""), (f.get("text") or "").strip()
         music = action == "music"                 # the lyrics for Musik
         lyrics, speech = action == "lyrics" or music, action == "speech"
-        if action not in EXPAND_TASKS and not lyrics and not speech:
+        describe = action == "musictext"          # the description for Musik
+        style = (MUSIC_STYLES if f.get("kind") == "song" else INSTRUMENTAL_STYLES).get(f.get("style"), ("", ""))[0]
+        style = EN.get(style, style)              # its name: the tags ("upbeat", "energetic") won over a calm wish
+        if describe and f.get("kind") not in MUSIC_TEXT_KINDS:
             raise Refused("Für diese Aktion gibt es kein Ausbauen")
-        if not text and not lyrics and not speech and action not in EXPAND_EMPTY:
+        if action not in EXPAND_TASKS and not lyrics and not speech and not describe:
+            raise Refused("Für diese Aktion gibt es kein Ausbauen")
+        if not text and not lyrics and not speech and action not in EXPAND_EMPTY and not (describe and style):
             raise Refused("Erst ein paar Wörter schreiben")
         if len(text) > 2000:
             raise Refused("der Text ist zu lang")
         language = "German" if lang() == "de" else "English"
-        data, _ = picture("image", "from") if action != "generate" and not music else (None, None)
+        data, _ = picture("image", "from") if action != "generate" and not music and not describe else (None, None)
         if not text and not data and action in EXPAND_EMPTY:
             raise Refused("Erst ein Foto wählen oder ein paar Wörter schreiben")
         # Lyrics and words to say need neither: without them a cheerful, general theme —
@@ -1827,6 +1849,13 @@ def expand_text():
             system = LYRICS_SYSTEM.format(style=style, lang=language,
                                           lines=round(seconds / SECTION * (3 if seconds >= 30 else 2)))
             content = [{"type": "text", "text": f"The wish: {text}" if text else none}]
+        elif describe:
+            what, tell, never = MUSIC_TEXT_KINDS[f["kind"]]
+            system = MUSIC_TEXT_SYSTEM.format(lang=language, what=what, tell=tell, never=never)
+            voice = SONG_VOICES.get(f.get("voice"), ("", ""))[1] if f["kind"] == "song" else ""
+            content = [{"type": "text", "text": "\n".join(x for x in (
+                f"The genre: {style}" if style else "", f"The voice: {voice}" if voice else "",
+                f"The wish: {text}" if text else "There is no wish: choose what fits the genre.") if x)}]
         elif speech:
             system = SPEECH_SYSTEM.format(lang=language, chars=SPEAK_MAX, seconds=VOICE_MAX)
             content = [{"type": "text", "text": f"The wish: {text}" if text else none}]

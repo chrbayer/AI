@@ -536,7 +536,9 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
       <div class="field" id="musicCategoryWrap"><label>Art</label><div class="chips" id="musicCategories"></div></div>
       <div class="field" id="musicStyleWrap"><label>Stil</label><div class="chips" id="musicStyles"></div></div>
       <div class="field"><label for="musicText" id="musicTextLabel">Beschreibung (optional)</label>
-        <textarea id="musicText" rows="2" maxlength="2000"></textarea></div>
+        <textarea id="musicText" rows="2" maxlength="2000"></textarea>
+        <div class="textactions"><button class="link hidden" type="button" data-expand="musictext" id="expandMusicText">✨ Ausbauen</button>
+          <button class="link hidden" type="button" data-undo="musictext" id="undoMusicText">Rückgängig</button></div></div>
       <div id="musicSings">
         <div class="field"><label>Stimme</label><div class="chips" id="musicVoices"></div></div>
         <div class="field"><label>Sprache</label><div class="chips" id="musicLanguages"></div></div>
@@ -739,8 +741,8 @@ const EN = {
   "Bitte einen Stil wählen oder die Musik beschreiben": "Please choose a style or describe the music",
   "Dauert {d}. Das Stück kommt in den Verlauf.": "Takes {d}. The piece goes into the history.",
   "{n} Stücke nacheinander, je {d}. Jedes kommt einzeln in den Verlauf.": "{n} pieces one after the other, {d} each. Each goes into the history on its own.",
-  "Kurzen Liedern fehlt ab und zu der Gesang – dann hilft eine zweite Variante.":
-    "Short songs now and then come without singing – a second variant helps.",
+  "Ab und zu fehlt der Gesang – dann hilft eine zweite Variante.":
+    "Now and then the singing is missing – a second variant helps.",
   "Liedtext geschrieben – lesen, anpassen, dann los": "Lyrics written – read, adjust, then go",
   "Jetzt ein Foto wählen – es singt die ersten {n} Sekunden.": "Now choose a photo – it sings the first {n} seconds.",
   "Jetzt ein Foto wählen – es singt das Lied.": "Now choose a photo – it sings the song.",
@@ -1214,15 +1216,21 @@ function renderMusic() {
   const d = duration(m.seconds);
   $("musicEstimate").textContent = t(M.count > 1 ? "{n} Stücke nacheinander, je {d}. Jedes kommt einzeln in den Verlauf."
                                                  : "Dauert {d}. Das Stück kommt in den Verlauf.", { n: M.count, d })
-    + (m.fine && M.seconds <= 30 ? " " + t("Kurzen Liedern fehlt ab und zu der Gesang – dann hilft eine zweite Variante.") : "");
-  renderGo();
+    + (m.fine ? " " + t("Ab und zu fehlt der Gesang – dann hilft eine zweite Variante.") : "");
+  updateSave(); renderGo();
+}
+
+// The style that counts: a single instrument or a sound has none.
+function musicStyle() {
+  const M = S.music, m = musicModel();
+  return !m ? "" : m.sings ? M.style : M.category === "music" ? M.instrumentalStyle : "";
 }
 
 // The form as fields; null (and why, under the form) when something is missing.
 function musicFields() {
   const M = S.music, m = musicModel(), text = $("musicText").value.trim();
   const refuse = (why, field) => { $("formErr").textContent = why; $(field).focus(); return null; };
-  const style = m.sings ? M.style : M.category === "music" ? M.instrumentalStyle : "";
+  const style = musicStyle();
   const out = { action: "music", model: m.id, text, style, seconds: M.seconds, n: M.count };
   if (m.sings) {
     out.lyrics = $("musicLyrics").value.trim(); out.voice = M.voice; out.language = M.language;
@@ -1667,6 +1675,9 @@ function updateSave() {
   show("undoEdit", E.before.edit != null); show("undoGen", E.before.generate != null);
   show("expandLyrics", S.expand && !E.busy); show("undoLyrics", E.before.lyrics != null);
   show("expandMusic", S.expand && !E.busy); show("undoMusic", E.before.music != null);
+  // from a few words, or from the chosen style alone
+  show("expandMusicText", S.expand && (!!$("musicText").value.trim() || !!musicStyle()) && !E.busy);
+  show("undoMusicText", E.before.musictext != null);
   show("expandSpeech", S.expand && !E.busy); show("undoSpeech", E.before.speech != null);
 }
 
@@ -1677,17 +1688,21 @@ function updateSave() {
 // ✨ Text schreiben: the lyrics for Singen lassen, from a few words or the photo alone;
 // for Musik from a few words, without a photo.
 const E = { busy: false, before: { edit: null, generate: null, lyrics: null } };
-const expandField = (from) => $({ generate: "genText", lyrics: "lyrics", music: "musicLyrics", speech: "speakText" }[from] || "text");
+const expandField = (from) => $({ generate: "genText", lyrics: "lyrics", music: "musicLyrics", musictext: "musicText", speech: "speakText" }[from] || "text");
 async function expandText(from) {
-  const field = expandField(from), music = from === "music", lyrics = from === "lyrics", speech = from === "speech";
+  const field = expandField(from), music = from === "music", describe = from === "musictext", lyrics = from === "lyrics", speech = from === "speech";
   const text = field.value.trim();
   const act = S.actions.find((x) => x.id === S.action);
-  if ((!text && !lyrics && !music && !speech && !(from === "edit" && act && act.expand_empty)) || E.busy) return;
+  if ((!text && !lyrics && !music && !speech && !(describe && musicStyle()) && !(from === "edit" && act && act.expand_empty)) || E.busy) return;
   const fd = new FormData();
-  fd.append("action", from === "generate" ? "generate" : lyrics || music || speech ? from : S.action); fd.append("text", text);
+  fd.append("action", from === "generate" ? "generate" : lyrics || music || describe || speech ? from : S.action); fd.append("text", text);
   if (lyrics) { fd.append("style", S.songStyle); fd.append("seconds", S.songSeconds); }
   if (music) { fd.append("style", S.music.style); fd.append("seconds", S.music.seconds); fd.append("language", S.music.language); }
-  if (from !== "generate" && !music && S.source) appendPicture(fd, S.source, "image", "from");
+  if (describe) {
+    fd.append("kind", musicModel().sings ? "song" : S.music.category);
+    fd.append("style", musicStyle()); fd.append("voice", S.music.voice);
+  }
+  if (from !== "generate" && !music && !describe && S.source) appendPicture(fd, S.source, "image", "from");
   if (from === "edit" && S.mask) fd.append("mask", S.mask.blob, "mask.png");
   E.busy = true; updateSave();
   // Starting only when it does not run yet: describing the photo takes some seconds too.
@@ -2439,7 +2454,7 @@ async function runAgain() {
       M.kind = m.kind; M.seconds = job.seconds; M.count = job.variants || 1;
       if (m.lyrics !== undefined) { M.style = m.style || ""; M.voice = m.voice; M.language = m.language; }
       else { M.instrumentalStyle = m.style || (m.category === "music" ? "" : M.instrumentalStyle); M.category = m.category; }
-      $("musicText").value = job.text || "";
+      $("musicText").value = job.text || ""; E.before.musictext = null;
       if (m.lyrics !== undefined) { $("musicLyrics").value = m.lyrics; E.before.music = null; }
       $("musicBpm").value = m.bpm || ""; $("musicKey").value = m.key || ""; $("musicMore").open = !!(m.bpm || m.key);
       setMode("music"); renderMusic();
@@ -2771,6 +2786,8 @@ $("speakBtn").onclick = speakText;
 $("songBtn").onclick = makeSong;
 $("vSing").onclick = singIt;
 for (const b of $("musicCount").children) b.onclick = () => { S.music.count = Number(b.dataset.n); renderMusic(); };
+$("musicText").addEventListener("input", () => { E.before.musictext = null; updateSave(); });
+$("musicText").addEventListener("focus", () => warmExpander("musictext"));
 $("musicLyrics").addEventListener("input", () => { E.before.music = null; updateSave(); });
 $("musicLyrics").addEventListener("focus", () => warmExpander("music"));
 for (const b of document.querySelectorAll("[data-tpl]")) b.onclick = () => openTemplates(b.dataset.tpl);

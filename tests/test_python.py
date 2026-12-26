@@ -859,6 +859,35 @@ class Darkroom(unittest.TestCase):
         self.assertIn('data-expand="lyrics"', page)
         darkroom.ARGS.expand_slot = 0
 
+    def test_a_description_of_music_is_spelled_out_with_what_is_chosen_already(self):
+        from unittest import mock
+        client = darkroom.app.test_client()
+        darkroom.ARGS.expand_slot, darkroom.ARGS.expand_port, darkroom.ARGS.expand_model = 4, 8004, "gemma-moe"
+        self.addCleanup(setattr, darkroom.ARGS, "expand_slot", 0)
+        sent = []
+
+        def post(url, json=None, timeout=None):
+            sent.append(json)
+            return mock.Mock(json=lambda: {"choices": [{"message": {"content": "Sanfte Gitarre, dann Streicher."}}]})
+
+        def ask(**form):
+            return client.post("/darkroom/api/expand", data=dict(form, action="musictext"))
+        with mock.patch.object(darkroom, "ensure_expander"), mock.patch.object(darkroom.requests, "post", side_effect=post):
+            r = ask(kind="song", style="rock", voice="mann", text="verträumt")
+            self.assertEqual(r.get_json()["text"], "Sanfte Gitarre, dann Streicher.")
+            system, user = (m["content"] for m in sent[0]["messages"])
+            self.assertIn("Write in German", system)
+            self.assertIn("Write no lyrics", system)
+            self.assertEqual([c["text"] for c in user], [
+                "The genre: Rock\nThe voice: male vocals\nThe wish: verträumt"])
+            self.assertEqual(ask(kind="music", style="film", text="").status_code, 200)     # the style alone
+            self.assertIn("choose what fits the genre", sent[1]["messages"][1]["content"][0]["text"])
+            self.assertEqual(ask(kind="sfx", text="Regen", voice="mann").status_code, 200)
+            self.assertEqual(sent[2]["messages"][1]["content"][0]["text"], "The wish: Regen")
+            self.assertEqual(ask(kind="sfx", text="").status_code, 400)
+            self.assertEqual(ask(kind="nope", text="x").status_code, 400)
+        self.assertIn('data-expand="musictext"', (ROOT / "darkroom.html").read_text())
+
     def test_nothing_is_deleted_by_itself_and_the_history_shows_the_newest_the_starred_and_the_running(self):
         from unittest import mock
         ids = []

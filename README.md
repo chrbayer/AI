@@ -2534,13 +2534,17 @@ shared as an MP3; up to three variants at once.
 
 A style is a chip, more goes into the description, which Gemma (the ✨ model)
 puts into English for the models; tapping the chosen style again leaves it
-out. *✨ Write lyrics* writes them from a few words, as many lines as the song
+out. *✨ Expand* (*✨ Ausbauen*) under it spells a few words out — mood,
+instruments, how the piece builds up — or, with the field empty, the chosen
+style. *✨ Write lyrics* writes them from a few words, as many lines as the song
 has room for (4 for 20 s, 15 for 1 min, 60 for 4 min), and cuts what the
 language model writes beyond a quarter more: asked for "about 4 lines" it
 wrote 18. At 4 min both song models sang every line of a German text of 53
 (by speech recognition); YuE2 ends where the lyrics do, after 182 s there. Of
 12 songs of 20 s, made without ACE-Step's planning, one had no singing (3 of
-8 with it): the page suggests a second variant.
+8 with it), and of 14 songs of 1 min three: the page suggests a second
+variant. A description spelled out by *✨ Expand* does not cost the singing
+(4 of 4 sung, with the style alone 3 of 4).
 *Photo sings it* (*Foto singt es*) in a song's viewer hands it to *Make it
 sing*, lyrics and all; that takes its first 60 s.
 
