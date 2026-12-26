@@ -233,9 +233,13 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .spinner { width: 42px; height: 42px; border: 4px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .waiting { display: flex; flex-direction: column; align-items: center; gap: 14px; color: #ddd; text-align: center; padding: 20px; }
-.paint { position: relative; }
-.paint img { max-height: calc(100dvh - 230px); }
-.paint canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.paint { position: relative; transform-origin: center; }
+#painter .paint img { max-height: calc(100dvh - 260px); }
+.painthint { margin: 0; padding: 6px 14px 0; text-align: center; color: #aaa; font-size: 13px; }
+#pMode { flex: none; width: 190px; background: rgba(255,255,255,.1); border-color: transparent; }
+#pMode button { color: #fff; }
+#pMode button[aria-pressed="true"], .found .seg button[aria-pressed="true"] { background: #fff; color: #111; }
+.paint canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; opacity: .5; }
 .crop { position: relative; }
 .crop img { max-height: calc(100dvh - 250px); }
 .crop .kbox { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); touch-action: none; cursor: move; }
@@ -495,10 +499,11 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
           <button type="button" data-v="all" aria-pressed="false">Rundum</button>
         </div>
       </div>
-      <div class="field" id="maskWrap"><label>Stelle</label>
+      <div class="field" id="maskWrap"><label id="maskLabel">Stelle</label>
         <div class="marked">
           <img id="maskThumb" class="hidden" alt="">
           <button class="btn" id="maskBtn" type="button">Mit dem Finger markieren</button>
+          <button class="link hidden" id="maskOff" type="button">Ohne Markierung</button>
         </div>
       </div>
       <div class="field" id="textWrap">
@@ -654,8 +659,10 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 
 <div class="layer" id="painter" role="dialog" aria-modal="true">
   <div class="top"><b>Stelle markieren</b><button type="button" id="pCancel">Abbrechen</button></div>
-  <div class="stage" id="pStage"><div class="paint"><img id="pImg" alt=""><canvas id="pCanvas"></canvas></div></div>
-  <div class="brush">Pinsel <input type="range" id="pSize" min="8" max="160" value="48"></div>
+  <div class="stage" id="pStage"><div class="paint" id="pFrame"><img id="pImg" alt=""><canvas id="pCanvas"></canvas></div></div>
+  <p class="painthint"><span class="on-phone">Zwei Finger: zoomen und verschieben</span><span class="on-desk">Mausrad: zoomen, rechte Maustaste: verschieben</span></p>
+  <div class="brush"><div class="seg small" id="pMode"><button type="button" data-v="0" aria-pressed="true">Malen</button><button type="button" data-v="1" aria-pressed="false">Radieren</button></div>
+    <input type="range" id="pSize" min="8" max="160" value="48" aria-label="Pinsel"></div>
   <div class="bar">
     <button type="button" id="pUndo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Rückgängig</button>
     <button type="button" id="pClear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>Alles weg</button>
@@ -813,7 +820,8 @@ const EN = {
   "z. B. Hallo Oma, alles Gute zum Geburtstag! Wir haben dich ganz doll lieb.": "e.g. Hi Grandma, happy birthday! We love you so much.", "Länge": "Length",
   "Varianten – jede mit anderem Zufall, die beste behalten": "Variants – each with another seed, keep the best",
   "Wo soll mehr Bild hin?": "Where should more picture go?", "Links und rechts": "Left and right", "Oben und unten": "Top and bottom",
-  "Nur oben": "Top only", "Rundum": "All round", "Stelle": "Spot", "Mit dem Finger markieren": "Mark it with a finger", "Mit der Maus markieren": "Mark it with the mouse",
+  "Nur oben": "Top only", "Rundum": "All round", "Stelle": "Spot", "Stelle (optional) – dann ändert sich nur dort etwas": "Spot (optional) – then nothing changes elsewhere", "Ohne Markierung": "Without marking",
+  "Malen": "Paint", "Radieren": "Erase", "Zwei Finger: zoomen und verschieben": "Two fingers: zoom and move", "Mausrad: zoomen, rechte Maustaste: verschieben": "Wheel: zoom, right button: move", "Mit dem Finger markieren": "Mark it with a finger", "Mit der Maus markieren": "Mark it with the mouse",
   "Datei wählen oder hierher ziehen": "Choose a file or drop it here",
   "Speichern": "Save", "Vorlagen": "Templates", "Bild erzeugen": "Create a picture",
   "Was soll auf dem Bild sein?": "What should be in the picture?",
@@ -1174,7 +1182,9 @@ function renderEdit() {
   show("variantsWrap", a.variants); press("variants", "n", S.variants);
   show("pick2", !S.source2); show("source2", !!S.source2);
   show("sidesWrap", a.sides); press("sides", "v", S.sides);
-  show("maskWrap", a.mask);
+  show("maskWrap", a.mask && !(a.mask_optional && S.batch));
+  $("maskLabel").textContent = t(a.mask_optional ? "Stelle (optional) – dann ändert sich nur dort etwas" : "Stelle");
+  show("maskOff", a.mask_optional && !!S.mask);
   $("maskBtn").textContent = t(S.mask ? "Markierung ändern" : DESK.matches ? "Mit der Maus markieren" : "Mit dem Finger markieren");
   $("maskBtn").disabled = !S.source;
   show("maskThumb", !!S.mask);
@@ -1537,7 +1547,7 @@ function setSource(src) {
   if (S.source && S.source.blob) URL.revokeObjectURL(S.source.url);
   for (const p of S.batch || []) if (p !== S.source && p.blob) URL.revokeObjectURL(p.url);
   S.batch = null; show("batchThumbs", false); show("sourceImg", true); show("sourceCrop", true);
-  S.source = src; S.mask = null; P.strokes = [];
+  S.source = src; S.mask = null; P.strokes = []; P.base = null;
   show("pick", !src); show("source", !!src);
   if (src) {
     $("sourceImg").src = src.url;
@@ -2067,21 +2077,37 @@ async function finishCrop() {
 }
 
 // ── painting the mask ────────────────────────────────────
-const P = { strokes: [], drawing: null, w: 0, h: 0 };
+const P = { strokes: [], drawing: null, w: 0, h: 0, base: null, before: null, erase: false, reset: null };
 
 function openPainter() {
   if (!S.source) return;
   const img = $("pImg");
-  img.onload = () => {
+  P.before = { strokes: P.strokes.slice(), base: P.base };
+  img.onload = async () => {
     P.w = img.naturalWidth; P.h = img.naturalHeight;
     const c = $("pCanvas"); c.width = P.w; c.height = P.h;
+    if (S.mask && !P.strokes.length && !P.base) P.base = await markOf(S.mask.blob);   // of Nochmal: no strokes, only the mask
     redraw();
   };
   img.src = S.source.url;
+  P.reset(); setErase(false);
   $("painter").classList.add("on"); document.body.style.overflow = "hidden";
 }
 
-function closePainter() { $("painter").classList.remove("on"); if (!S.viewing) document.body.style.overflow = ""; }
+// A mask as the painter paints: opaque where it is redrawn.
+async function markOf(blob) {
+  const m = await createImageBitmap(blob), c = document.createElement("canvas"), x = c.getContext("2d");
+  c.width = P.w; c.height = P.h;
+  x.fillStyle = "#ff2d55"; x.fillRect(0, 0, P.w, P.h);
+  x.globalCompositeOperation = "destination-out"; x.drawImage(m, 0, 0, P.w, P.h);
+  return c;
+}
+
+function setErase(on) { P.erase = on; press("pMode", "v", on ? "1" : "0"); }
+
+function closePainter(done) {
+  if (done !== true && P.before) { P.strokes = P.before.strokes; P.base = P.before.base; }     // cancelled: as it was
+  P.before = null; $("painter").classList.remove("on"); if (!S.viewing) document.body.style.overflow = ""; }
 
 function brushPx() {           // the slider in screen pixels, as picture pixels
   const r = $("pCanvas").getBoundingClientRect();
@@ -2094,8 +2120,10 @@ function at(e) {
 }
 
 function paintStrokes(ctx, color) {
+  if (P.base) ctx.drawImage(P.base, 0, 0);
   ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = color; ctx.fillStyle = color;
   for (const s of P.strokes) {
+    ctx.globalCompositeOperation = s.erase ? "destination-out" : "source-over";
     ctx.lineWidth = s.size;
     ctx.beginPath();
     if (s.pts.length === 1) { ctx.arc(s.pts[0][0], s.pts[0][1], s.size / 2, 0, 2 * Math.PI); ctx.fill(); continue; }
@@ -2103,36 +2131,44 @@ function paintStrokes(ctx, color) {
     for (const p of s.pts.slice(1)) ctx.lineTo(p[0], p[1]);
     ctx.stroke();
   }
+  ctx.globalCompositeOperation = "source-over";
 }
 
-function redraw() {
+function redraw() {            // opaque; the canvas itself is translucent
   const c = $("pCanvas"), ctx = c.getContext("2d");
   ctx.clearRect(0, 0, c.width, c.height);
-  ctx.globalAlpha = 0.5; paintStrokes(ctx, "#ff2d55"); ctx.globalAlpha = 1;
+  paintStrokes(ctx, "#ff2d55");
 }
 
 async function finishPainter() {
-  if (!P.strokes.length) { S.mask = null; closePainter(); renderEdit(); return; }
+  redraw();
+  const alpha = $("pCanvas").getContext("2d").getImageData(0, 0, P.w, P.h).data;
+  let any = false;
+  for (let i = 3; i < alpha.length && !any; i += 4) any = alpha[i] > 127;
+  if (!any) { S.mask = null; P.strokes = []; P.base = null; closePainter(true); renderEdit(); return; }
   // OpenAI's mask: opaque where it stays, transparent where it is redrawn.
   const m = document.createElement("canvas"); m.width = P.w; m.height = P.h;
   const ctx = m.getContext("2d");
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, P.w, P.h);
-  ctx.globalCompositeOperation = "destination-out"; paintStrokes(ctx, "#000");
+  ctx.globalCompositeOperation = "destination-out"; ctx.drawImage($("pCanvas"), 0, 0);
   const blob = await new Promise((ok) => m.toBlob(ok, "image/png"));
   // A small preview: the picture with the marked place in red.
   const pv = document.createElement("canvas"); const k = 112 / Math.max(P.w, P.h);
   pv.width = Math.round(P.w * k); pv.height = Math.round(P.h * k);
   const pc = pv.getContext("2d"); pc.drawImage($("pImg"), 0, 0, pv.width, pv.height);
-  pc.drawImage($("pCanvas"), 0, 0, pv.width, pv.height);
+  pc.globalAlpha = 0.5; pc.drawImage($("pCanvas"), 0, 0, pv.width, pv.height);
   S.mask = { blob, preview: pv.toDataURL("image/jpeg", 0.8) };
-  closePainter(); renderEdit();
+  closePainter(true); renderEdit();
 }
 
-{
-  const c = $("pCanvas");
-  c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); P.drawing = { size: brushPx(), pts: [at(e)] }; P.strokes.push(P.drawing); redraw(); };
-  c.onpointermove = (e) => { if (P.drawing) { P.drawing.pts.push(at(e)); redraw(); } };
-  c.onpointerup = c.onpointercancel = () => { P.drawing = null; };
+function initPainter() {
+  P.reset = zoomable($("pFrame"), null, { stage: $("pStage"), max: 8, draw: {
+    start: (e) => { P.drawing = { size: brushPx(), pts: [at(e)], erase: P.erase }; P.strokes.push(P.drawing); redraw(); },
+    move: (e) => { if (P.drawing) { P.drawing.pts.push(at(e)); redraw(); } },
+    drop: () => { if (P.drawing) { P.strokes.pop(); P.drawing = null; redraw(); } },
+    end: () => { P.drawing = null; },
+  } });
+  $("pStage").oncontextmenu = (e) => e.preventDefault();
 }
 
 // ── go ───────────────────────────────────────────────────
@@ -2187,8 +2223,8 @@ async function go() {
     const a = S.actions.find((x) => x.id === S.action);
     const text = $("text").value.trim();
     if (a.text && !["optional", "replace"].includes(a.text) && !text) { $("formErr").textContent = t("{what} – bitte ausfüllen.", { what: a.text_label }); $("text").focus(); return; }
-    if (a.mask && S.batch) { $("formErr").textContent = t("Übermalen geht nur mit einem Foto – erst eins wählen."); return; }
-    if (a.mask && !S.mask) { $("formErr").textContent = t(DESK.matches ? "Bitte erst die Stelle markieren." : "Bitte erst die Stelle mit dem Finger markieren."); return; }
+    if (a.mask && !a.mask_optional && S.batch) { $("formErr").textContent = t("Übermalen geht nur mit einem Foto – erst eins wählen."); return; }
+    if (a.mask && !a.mask_optional && !S.mask) { $("formErr").textContent = t(DESK.matches ? "Bitte erst die Stelle markieren." : "Bitte erst die Stelle mit dem Finger markieren."); return; }
     fd.append("action", a.id); fd.append("quality", S.quality); fd.append("text", text);
     if (a.models) fd.append("model", S.editModel);
     if (a.sides) fd.append("sides", S.sides);
@@ -2206,7 +2242,7 @@ async function go() {
     }
     const m = S.editModels.find((x) => x.id === S.editModel);
     if (a.second && S.source2 && !S.batch && (a.video || !m || m.images > 1)) appendPicture(fd, S.source2, "image2", "from2");
-    if (a.mask) fd.append("mask", S.mask.blob, "mask.png");
+    if (a.mask && S.mask && !S.batch) fd.append("mask", S.mask.blob, "mask.png");
   }
   // one request per picture: the same fields, each its own source
   const sources = S.mode !== "edit" ? [null] : (S.batch || [S.source]);
@@ -2411,8 +2447,8 @@ function showSingle(job) {
 // on a box.
 const ZOOM_MAX = 4;
 // slide: the before/after slider, { to(e), get(), set(p) } — one finger moves it.
-function zoomable(frame, slide) {
-  const stage = $("stage");
+// With `draw` one finger paints instead of moving the picture (the marking).
+function zoomable(frame, slide, { stage = $("stage"), draw = null, max = ZOOM_MAX } = {}) {
   const Z = { s: 1, x: 0, y: 0 };
   const pts = new Map();
   let pinch = null, pan = null, sliding = false, slideFrom = null, lastTap = 0;
@@ -2431,7 +2467,7 @@ function zoomable(frame, slide) {
   // the point under (px, py) stays where it is
   const zoomAt = (px, py, s1, from = Z) => {
     const [cx, cy] = centre();
-    s1 = Math.min(ZOOM_MAX, Math.max(1, s1));
+    s1 = Math.min(max, Math.max(1, s1));
     Z.x = px - cx - s1 * (px - cx - from.x) / from.s;
     Z.y = py - cy - s1 * (py - cy - from.y) / from.s;
     Z.s = s1; apply();
@@ -2444,10 +2480,17 @@ function zoomable(frame, slide) {
       // the first finger moved the slider before the second made it a pinch: undo that
       if (sliding && slideFrom != null) slide.set(slideFrom);
       sliding = false; slideFrom = null;
+      if (draw) draw.drop();                       // nor was it a stroke
       for (const id of pts.keys()) try { stage.setPointerCapture(id); } catch (err) {}
       return;
     }
     if (pts.size > 2) return;
+    if (draw) {
+      try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+      if (e.button > 0) pan = { px: e.clientX, py: e.clientY, x: Z.x, y: Z.y, moved: true };   // the mouse's other buttons move it
+      else draw.start(e);
+      return;
+    }
     const now = Date.now();
     if (now - lastTap < 300) {                     // double tap
       lastTap = 0;
@@ -2475,6 +2518,7 @@ function zoomable(frame, slide) {
       if (!pan.moved) { pan.moved = true; lastTap = 0; try { stage.setPointerCapture(e.pointerId); } catch (err) {} }
       Z.x = pan.x + dx; Z.y = pan.y + dy; apply();
     } else if (sliding) slide.to(e);
+    else if (draw) draw.move(e);
   };
   stage.onpointerup = stage.onpointercancel = (e) => {
     pts.delete(e.pointerId);
@@ -2483,9 +2527,10 @@ function zoomable(frame, slide) {
       const rest = [...pts.values()][0];        // one finger left: it moves the picture on
       if (rest && Z.s > 1) pan = { px: rest[0], py: rest[1], x: Z.x, y: Z.y, moved: true };
     }
-    if (!pts.size) { pan = null; sliding = false; slideFrom = null; }
+    if (!pts.size) { pan = null; sliding = false; slideFrom = null; if (draw) draw.end(); }
   };
   stage.onwheel = (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Z.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2)); };
+  return () => { Z.s = 1; apply(); };
 }
 
 // Fehler suchen: the picture with the boxes, numbered, and the list to tick.
@@ -2683,7 +2728,7 @@ async function runAgain() {
       if (job.keep !== undefined && job.keep !== null) S.keep = job.keep ? "1" : "0";
       S.variants = a.variants ? job.variants || 1 : 1;
       if (job.video && !a.audio && job.seconds) S.seconds = job.seconds;
-      if (a.mask) S.mask = await maskFrom(await fetchBlob("mask"), S.source.url);
+      if (a.mask && (job.marked || !a.mask_optional)) S.mask = await maskFrom(await fetchBlob("mask"), S.source.url);
       if (a.audio) await setVoice(await fetchBlob("audio"), a.song ? "lied.mp3" : "stimme.wav", !!a.song);
       if (a.song && job.song) {
         $("lyrics").value = job.song.lyrics || ""; E.before.lyrics = null;
@@ -3028,6 +3073,7 @@ for (const b of $("genQuality").children) b.onclick = () => { S.genQuality = b.d
 $("unc").onchange = (e) => setUnc(e.target.checked);
 $("push").onchange = (e) => setPush(e.target.checked);
 $("maskBtn").onclick = openPainter;
+$("maskOff").onclick = () => { S.mask = null; P.strokes = []; P.base = null; renderEdit(); };
 $("sourceCrop").onclick = openCropper;
 $("kAngle").oninput = () => setAngle(Number($("kAngle").value), true);
 $("kAngle").onchange = commitAngle;
@@ -3038,7 +3084,9 @@ for (const b of $("kRatios").children) b.onclick = () => { K.ratio = Number(b.da
 $("pCancel").onclick = closePainter;
 $("pDone").onclick = finishPainter;
 $("pUndo").onclick = () => { P.strokes.pop(); redraw(); };
-$("pClear").onclick = () => { P.strokes = []; redraw(); };
+$("pClear").onclick = () => { P.strokes = []; P.base = null; redraw(); };
+for (const b of $("pMode").children) b.onclick = () => setErase(b.dataset.v === "1");
+initPainter();
 $("goBtn").onclick = go;
 $("bannerBtn").onclick = () => comfy("start");
 $("chip").onclick = () => { renderStatus(); openSheet(); };
@@ -3184,7 +3232,7 @@ function keepPictures() {
   const bare = (p) => p && { blob: p.blob, from: p.from, w: p.w, h: p.h };
   const v = S.voice && { blob: S.voice.blob, name: S.voice.name, song: S.voice.song };
   const all = { at: Date.now(), source: bare(S.source), source2: bare(S.source2), batch: S.batch && S.batch.map(bare),
-                mask: S.mask, strokes: S.mask ? P.strokes : [], voice: v };
+                mask: S.mask, strokes: S.mask && !P.base ? P.strokes : [], voice: v };
   shelf("readwrite", (s) => (S.source || S.source2 || S.voice ? s.put(all, "pictures") : s.delete("pictures"))).catch(() => {});
 }
 async function restoreDraft() {

@@ -1165,6 +1165,52 @@ class Darkroom(unittest.TestCase):
             r = client.post("/darkroom/api/speak", json={"text": "Hallo", "voice": "nix"})
         self.assertEqual((r.status_code, r.get_json()["error"]), (502, "Das Sprechen hat nicht geklappt: no voice 'nix'"))
 
+    def test_removal_with_a_marking_changes_only_the_marked_spot(self):
+        from unittest import mock
+        from PIL import Image, ImageChops, ImageDraw
+        photo = Image.new("RGB", (1600, 1200), (90, 120, 90))
+        d = ImageDraw.Draw(photo)
+        d.rectangle((900, 500, 1000, 700), fill=(200, 30, 30))         # what goes
+        d.rectangle((1200, 500, 1300, 700), fill=(200, 30, 30))        # another one of its kind
+        buf = io.BytesIO()
+        photo.save(buf, "PNG")
+        mask = Image.new("RGBA", (800, 600), (0, 0, 0, 255))           # at the page's own scale, a little short of the edge
+        ImageDraw.Draw(mask).rectangle((455, 255, 495, 345), fill=(0, 0, 0, 0))
+        mbuf = io.BytesIO()
+        mask.save(mbuf, "PNG")
+        job = self.post(action="remove", text="den Kasten", image=buf.getvalue(), mask=mbuf.getvalue()).get_json()[0]
+        self.assertTrue(job["marked"])
+        self.assertEqual(job["input_size"], [1600, 1200])              # not brought down to what the model likes
+        sent = []
+
+        def post(url, data=None, files=None, timeout=None, **kw):
+            sent.append((data, files))
+            im = Image.open(io.BytesIO(files[0][1][1]))                # the model empties the picture and shifts it a little
+            out = io.BytesIO()
+            Image.new("RGB", im.size, (96, 126, 96)).save(out, "PNG")
+            r = mock.Mock(status_code=200)
+            r.json.return_value = {"data": [{"b64_json": base64.b64encode(out.getvalue()).decode()}], "seed": 7}
+            return r
+        with mock.patch.object(darkroom.requests, "post", post):
+            darkroom.run_job(job["id"])
+        done = darkroom.read_job(job["id"])
+        self.assertEqual((done["state"], done["error"] if "error" in done else None), ("done", None))
+        self.assertEqual([k for k, _ in sent[0][1]], ["image[]"])       # no mask: an instruction edit
+        self.assertIn("den Kasten", sent[0][0]["prompt"])
+        got = Image.open(darkroom.job_path(job["id"]) / "result.png").convert("RGB")
+        self.assertEqual(got.size, (1600, 1200))
+        for at in ((950, 600), (902, 502), (998, 698)):                 # gone to its edges
+            self.assertLess(got.getpixel(at)[0], 110, at)
+        self.assertGreater(got.getpixel((1250, 600))[0], 180)           # the other one stays
+        far = ImageChops.difference(got, photo).crop((0, 0, 700, 1200))
+        self.assertLess(max(v for _, v in far.getextrema()), 8)         # and the rest is the photo (as JPEG)
+        # without a marking as before: the whole photo, at the model's size
+        job = self.post(action="remove", text="den Kasten", image=buf.getvalue()).get_json()[0]
+        self.assertNotIn("marked", job)
+        self.assertLess(job["input_size"][0], 1300)
+        # the thing is to be named, marked or not
+        self.assertEqual(self.post(action="remove", image=buf.getvalue(), mask=mbuf.getvalue()).status_code, 400)
+
     def test_find_flaws_takes_edits_but_not_cut_outs(self):
         for action, png, ok in (("edit", False, True), ("background", True, False)):
             j = darkroom.new_job({"action": action, "label": "x", "text": "t", "png": png})

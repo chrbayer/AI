@@ -65,6 +65,7 @@ PROMPTS = Path(__file__).with_name("darkroom_prompts.json")
 # 33 s at 0.7 MP (warm) — 1.0 MP as sharp as 1.6, 0.7 MP softer and its
 # framing shifted. The ControlNet workflows scale to 1 MP themselves.
 EDIT_PIXELS = 1_050_000
+CHANGED = 28                         # of 255: more than a model shifts what it leaves alone
 
 # What the page offers. model: (fast, best) — the image API's names; max_side /
 # max_pixels: what the picture is brought down to first (SeedVR2 enlarges by 4,
@@ -193,6 +194,13 @@ ACTIONS = {
                      "what is behind it. Everything else stays exactly as it is.",
         "variants": True, "text": "fill", "text_label": "Was soll weg?",
         "text_placeholder": "z. B. die Person, den Mülleimer, die Stromleitungen",
+        # With a marking: the same instruction, told on the marked spot with
+        # its surroundings, and only the spot taken over (run_marked). The thing
+        # is named all the same — of four things marked with a finger (a man, a
+        # dog, one of several poles, a far walker) all went cleanly when named;
+        # unnamed, by a coloured hole, a red marking or a blurred spot,
+        # at most three did, and a man or a dog came back as another one.
+        "mask": "optional", "marked_side": 2048,
         "max_pixels": EDIT_PIXELS, "seconds": (45, 120),
     },
     # The model is the user's (EDIT_MODELS), and a second picture may come along.
@@ -833,7 +841,7 @@ def keep_tones(original, result):
 
 
 
-def fit(data, action, name="input"):
+def fit(data, action, name="input", marked=False):
     """The upload as the workflow should get it: turned upright by its EXIF,
     brought down to the action's size, as PNG (or JPEG for a photo without
     transparency, to keep the upload to the image API small)."""
@@ -848,9 +856,11 @@ def fit(data, action, name="input"):
     spec = ACTIONS[action]
     w, h = im.size
     scale = 1.0
-    if spec.get("max_side"):
+    if marked and spec.get("marked_side"):         # only the spot goes to the model: the photo stays larger
+        scale = min(scale, spec["marked_side"] / max(w, h))
+    elif spec.get("max_side"):
         scale = min(scale, spec["max_side"] / max(w, h))
-    if spec.get("max_pixels"):
+    if spec.get("max_pixels") and not marked:
         scale = min(scale, (spec["max_pixels"] / (w * h)) ** 0.5)
     if scale < 1.0:
         im = im.resize((max(16, round(w * scale)), max(16, round(h * scale))), Image.Resampling.LANCZOS)
@@ -878,6 +888,45 @@ def fit_mask(data, size):
     buf = io.BytesIO()
     out.save(buf, "PNG")
     return buf.getvalue()
+
+
+def only_marked(original, result, mask):
+    """The result where the finger marked, the original everywhere else.
+
+    A finger rarely covers a thing to its edge: what the model changed beyond
+    the marking and joined to it — the sliver of a sleeve, a shadow — is taken
+    over too, up to the marking's own size away. `mask` is transparent where marked."""
+    original, result = original.convert("RGB"), result.convert("RGB")
+    if result.size != original.size:
+        result = result.resize(original.size, Image.Resampling.LANCZOS)
+    mark = mask.convert("RGBA").split()[3].point(lambda v: 255 if v < 128 else 0)
+    if mark.size != original.size:
+        mark = mark.resize(original.size, Image.Resampling.NEAREST)
+    w, h = original.size
+    k = max(w, h) / 320                                # the shape is found small, the edge is soft anyway
+    small = (max(1, round(w / k)), max(1, round(h / k)))
+    grown = mark.resize(small, Image.Resampling.BOX).point(lambda v: 255 if v > 20 else 0).filter(ImageFilter.MaxFilter(3))
+    diff = ImageChops.difference(original, result).resize(small, Image.Resampling.BOX)
+    r, g, b = diff.split()
+    changed = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v > CHANGED else 0)
+    box = grown.getbbox()
+    for _ in range(max(2, max(box[2] - box[0], box[3] - box[1])) if box else 0):
+        nxt = ImageChops.lighter(grown, ImageChops.darker(grown.filter(ImageFilter.MaxFilter(3)), changed))
+        if ImageChops.difference(nxt, grown).getbbox() is None:
+            break
+        grown = nxt
+    soft = grown.filter(ImageFilter.MaxFilter(3)).resize(original.size, Image.Resampling.BICUBIC)
+    return Image.composite(result, original, soft.filter(ImageFilter.GaussianBlur(k)))
+
+
+def marked_box(mask, margin=0.6, least=320):
+    """The square around the marking that the model gets to see, inside the
+    picture: with `margin` of its size around it, `least` px to each side of the middle."""
+    x0, y0, x1, y1 = mask.convert("RGBA").split()[3].point(lambda v: 255 if v < 128 else 0).getbbox()
+    half = max(max(x1 - x0, y1 - y0) * (0.5 + margin), least)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    return (max(0, int(cx - half)), max(0, int(cy - half)),
+            min(mask.width, math.ceil(cx + half)), min(mask.height, math.ceil(cy + half)))
 
 
 def input_file(d, name="input"):
@@ -986,6 +1035,12 @@ def run_job(jid):
             return run_check(job, d)
         if job["action"] == "repair":
             return run_repair(job, d)
+        if job.get("marked"):
+            png, seed = run_marked(job, d)
+            (d / "result.png").write_bytes(png)
+            update_job(jid, state="done", finished=time.time(), result_size=job["input_size"], seed=seed)
+            app.logger.info("job %s %s, marked: %.0f s", jid, job["action"], time.time() - job["started"])
+            return None
         if job["action"] == "generate":
             r = requests.post(f"{ARGS.api}/v1/images/generations", timeout=ARGS.timeout,
                               json={"model": model, "prompt": job["text"], "size": job["size"],
@@ -1017,6 +1072,33 @@ def run_job(jid):
         _cancel.discard(jid)
         _last_done.update(at=time.time(), freed=False)
         notify(jid)
+
+
+def run_marked(job, d):
+    """Entfernen with a marking: the instruction told on the spot with its
+    surroundings, as large as the model likes it — one of several alike is
+    then the one meant, and a small thing is seen well —, and only what
+    was marked taken over. (png, seed)"""
+    photo, mask = Image.open(input_file(d)), Image.open(d / "mask.png")
+    photo.load()
+    box = marked_box(mask)
+    crop = photo.convert("RGB").crop(box)
+    k = (EDIT_PIXELS / (crop.width * crop.height)) ** 0.5
+    big = crop.resize([max(16, round(v * k / 16) * 16) for v in crop.size], Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    big.save(buf, "PNG")
+    r = requests.post(f"{ARGS.api}/v1/images/edits", timeout=ARGS.timeout, data=edit_form(job),
+                      files=[("image[]", ("input.png", buf.getvalue(), "image/png"))])
+    if r.status_code != 200:
+        raise RuntimeError(api_error(r))
+    (d / "result.raw.png").write_bytes(raw := base64.b64decode(r.json()["data"][0]["b64_json"]))
+    out = photo.convert("RGB")
+    out.paste(only_marked(crop, Image.open(io.BytesIO(raw)), mask.crop(box)), box[:2])
+    if "A" in photo.getbands():
+        out.putalpha(photo.getchannel("A"))
+    buf = io.BytesIO()
+    out.save(buf, "PNG")
+    return buf.getvalue(), r.json().get("seed")
 
 
 def run_clip(job, d):
@@ -2205,6 +2287,7 @@ def actions():
                     "seconds": a["seconds"], "end_seconds": a.get("end_seconds"),
                     "models": bool(a.get("models")), "second": bool(a.get("second")),
                     "sides": bool(a.get("sides")), "mask": bool(a.get("mask")),
+                    "mask_optional": a.get("mask") == "optional",
                     "video": bool(a.get("video")), "second_label": tr(a.get("second_label")),
                     "audio": bool(a.get("audio")), "styles": bool(a.get("styles")), "song": bool(a.get("song")),
                     "keep": bool(a.get("keep")), "keep_available": avail(a["keep"][0]) if a.get("keep") else None,
@@ -2543,7 +2626,8 @@ def make_jobs():
         data, parent = picture("image", "from")
         if data is None:
             raise Refused("kein Bild")
-        body, name, size = fit(data, action)
+        marked = spec.get("mask") == "optional" and "mask" in request.files
+        body, name, size = fit(data, action, marked=marked)
         files = [(name, body)]
         data2, parent2 = picture("image2", "from2") if spec.get("second") else (None, None)
         if data2 is not None and spec.get("video"):
@@ -2555,7 +2639,7 @@ def make_jobs():
                 raise Refused(f"{label} nimmt nur ein Foto – für zwei Qwen-Image oder FLUX.2 dev wählen")
             body2, name2, _ = fit(data2, action, "input2")
             files.append((name2, body2))
-        if spec.get("mask"):
+        if spec.get("mask") and (marked or spec["mask"] != "optional"):
             if "mask" not in request.files:
                 raise Refused("bitte erst die Stelle markieren")
             files.append(("mask.png", fit_mask(request.files["mask"].read(), size)))
@@ -2580,6 +2664,7 @@ def make_jobs():
                        "uncensored": uncensored and model in UNCENSORED,
                        "parent": parent, "parent2": parent2, "two": data2 is not None,
                        "sides": sides if spec.get("sides") else None,
+                       **({"marked": True} if marked else {}),
                        "input_size": list(size), "png": bool(spec.get("png")),
                        "style": style if spec.get("styles") else None,
                        # for Nochmal: Form behalten, and the model as the page offered it

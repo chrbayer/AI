@@ -2781,6 +2781,21 @@ ice cave and took a picture frame for a 10° tilt. *Done* makes the cut-out the
 source picture — in the browser, on a canvas, nothing goes to the server
 until the job.
 
+**Marking.** Two fingers zoom up to 8× and move the picture, one paints; with
+the mouse the wheel zooms and the right button moves. The brush keeps its size
+on the screen, so zoomed in it is finer. *Erase* (*Radieren*) takes away what
+was painted too much; *Again* and a reload bring the marking back to work on.
+
+**Erase with a marking.** *Erase* (*Entfernen*) needs none, but takes one: then
+nothing changes elsewhere, the photo stays up to 2048 px a side, and of several
+alike the marked one goes. The thing is named all the same. Tried on four
+photos' things marked roughly — a man, a dog, one of several power poles, a far
+walker —: named, all four were gone cleanly; without a name none of six ways
+did all (Inpaint in the marking painted another man and another dog into it, a
+red or coloured spot left or replaced the man). The model sees the spot with
+its surroundings, and what it changed joined to the marking — a missed sleeve,
+the shadow — is taken over too. 33–52 s.
+
 **Nothing is lost.** Each action keeps its own text while another is looked
 at. Texts, photos, the marked spot and the voice or song also survive a
 reload — a phone throws a page in the background away on its own — for a day,
