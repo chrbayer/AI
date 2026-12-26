@@ -12,9 +12,10 @@
                                   Qwen-Image Layered without a prompt is described by Florence-2
     POST /v1/images/select        image + prompt: a box for each thing SAM 3 finds that the words name
     POST /v1/audio/music          {"model", "prompt" (style), "lyrics", "duration", "seed", "bpm",
-                                  "key", "language", "plan", "response_format": mp3|flac}: a song
+                                  "key", "language", "plan", "reprompt", "response_format": mp3|flac}: a song
                                   or an instrumental from the music workflows (comfyui/api/audio/);
-                                  "plan": false skips ACE-Step's planning language model
+                                  "plan": false skips ACE-Step's planning language model,
+                                  "reprompt": false Stable Audio's, which writes the prompt out
     POST /v1/audio/speech         {"input", "voice", "language" (de), "seed", "response_format":
                                   wav|mp3|flac}: the text spoken by Qwen3-TTS in a voice of
                                   `llmctl voice`; GET /v1/audio/voices lists them. Instead of
@@ -53,6 +54,7 @@ import json
 import random
 import re
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -1000,12 +1002,15 @@ def repair_image():
 # ── music ────────────────────────────────────────────────────
 
 def set_music(graph, prompt, lyrics=None, duration=None, seed=None, bpm=None, key=None, language=None,
-              plan=None):
+              plan=None, reprompt=None):
     """The request into a music workflow: ACE-Step's text encoder, YuE2's style and
     lyrics, Stable Audio's description; the length wherever a node holds it.
     plan=False: ACE-Step without the language model that first plans the song as
     audio codes — in songs under 30 s that plan often left the singing out
-    (6 of 12 at 20 s), without it every one was sung, in half the time."""
+    (6 of 12 at 20 s), without it every one was sung, in half the time.
+    reprompt=False: Stable Audio gets the description as it is, not written out
+    by Qwen3.5 first — which ComfyUI cannot do with --disable-async-offload
+    from 0.48 on (Comfy-Org/ComfyUI#18414: "Writable weights require prefetch")."""
     duration = DURATION_DEFAULT if duration in (None, "") else float(duration)
     if not DURATION_MIN <= duration <= DURATION_MAX:
         raise Refused(f"duration is {DURATION_MIN} to {DURATION_MAX} seconds")
@@ -1037,6 +1042,8 @@ def set_music(graph, prompt, lyrics=None, duration=None, seed=None, bpm=None, ke
             i["value"] = prompt
         elif c == "PrimitiveFloat" and "Duration" in t:
             i["value"] = duration
+        elif c == "PrimitiveBoolean" and "Reprompt" in t and reprompt is not None:
+            i["value"] = bool(reprompt)
     if seed is not None:
         for n in graph.values():
             for k in ("seed", "noise_seed"):
@@ -1050,11 +1057,15 @@ def set_music(graph, prompt, lyrics=None, duration=None, seed=None, bpm=None, ke
 
 
 def to_mp3(flac):
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-codec:a", "libmp3lame", "-q:a", "0",
-                        "-f", "mp3", "pipe:1"], input=flac, capture_output=True, timeout=300)
-    if r.returncode != 0:
-        raise RuntimeError("ffmpeg: " + r.stderr.decode(errors="replace")[-300:])
-    return r.stdout
+    # Into a file, not a pipe: only there ffmpeg goes back and writes the length
+    # (the Xing header) — without it a player showed 1:50 for two minutes.
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "out.mp3"
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-codec:a", "libmp3lame", "-q:a", "0", str(out)],
+                           input=flac, capture_output=True, timeout=300)
+        if r.returncode != 0:
+            raise RuntimeError("ffmpeg: " + r.stderr.decode(errors="replace").strip()[-300:])
+        return out.read_bytes()
 
 
 def to_flac(wav):
@@ -1085,7 +1096,7 @@ def music():
                           f"— llmctl download comfy \"{known[name].stem}\"")
         seed = random.randrange(2**48) if j.get("seed") in (None, "") else int(j["seed"])
         set_music(graph, j["prompt"].strip(), j.get("lyrics"), j.get("duration"), seed,
-                  j.get("bpm"), j.get("key"), j.get("language"), j.get("plan"))
+                  j.get("bpm"), j.get("key"), j.get("language"), j.get("plan"), j.get("reprompt"))
         t0 = time.time()
         clips = [a for out in execute(graph).values() for a in out.get("audio", [])]
         if not clips:

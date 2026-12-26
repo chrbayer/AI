@@ -8,7 +8,7 @@
     GET  /darkroom/api/prompts    the library of prompts (darkroom_prompts.json) and the user's own, searched on the page
     POST /darkroom/api/prompts    {"title", "action", "text", "options"}: keep one of the user's own
     DELETE /darkroom/api/prompts/<id>
-    POST /darkroom/api/jobs       multipart: image (or from=<job id>), action, quality, text, n
+    POST /darkroom/api/jobs       multipart: image (or from=<job id>), action, quality, text, n; action=music: model, lyrics, style, …
     GET  /darkroom/api/jobs       the jobs of the history: the newest RECENT, the starred and the running
     GET  /darkroom/api/archive    all jobs, searched and filtered: q, action, kind, star, failed, since, until, offset, limit
     GET  /darkroom/api/jobs/<id>  one job
@@ -376,6 +376,39 @@ SONG_STYLES = {
 }
 SONG_VOICES = {"frau": ("Frauenstimme", "female vocals"), "mann": ("Männerstimme", "male vocals"),
                "kind": ("Kinderstimme", "child vocals")}
+# Musik: a piece of its own, not a picture's. The models, as the page offers
+# them; seconds: (loading and the rest, per second of music), measured 2026-12-26.
+MUSIC_MODELS = {
+    "song": {"label": "Lied", "hint": "Gesang, klar und schnell", "model": "ace-step-15-xl-turbo",
+             "sings": True, "fine": True, "seconds": (5, 0.27)},
+    "song2": {"label": "Lied, andere Machart", "hint": "YuE2, nur nichtkommerziell", "model": "yue2-text2music",
+              "sings": True, "seconds": (10, 0.8)},
+    "instrumental": {"label": "Instrumental", "hint": "Musik ohne Gesang, Loops, Geräusche",
+                     "model": "stable-audio-3-medium", "seconds": (5, 0.1)},
+}
+MUSIC_LENGTHS = (10, 20, 30, 60, 90, 120, 180, 240)
+MUSIC_LYRICS_MAX = 4000
+MUSIC_STYLES = dict(SONG_STYLES, **{
+    "folk": ("Folk", "warm acoustic folk, fingerpicked guitar, harmonica"),
+    "hiphop": ("Hip-Hop", "modern hip-hop, deep bass, crisp drums, rhythmic delivery"),
+    "dance": ("Dance", "energetic electronic dance music, four-on-the-floor, bright synths"),
+    "metal": ("Metal", "heavy metal, distorted guitars, double bass drums"),
+})
+INSTRUMENTAL_STYLES = {
+    "film": ("Filmmusik", "cinematic orchestral score, strings, brass, timpani"),
+    "klavier": ("Klavier", "solo piano, intimate, expressive"),
+    "gitarre": ("Akustikgitarre", "solo acoustic guitar, fingerpicked, warm"),
+    "lofi": ("Lo-Fi", "lo-fi hip-hop, mellow electric piano, dusty drums, vinyl crackle"),
+    "ambient": ("Ambient", "calm ambient, slow evolving pads, no drums"),
+    "elektro": ("Elektronisch", "melodic electronic music, synth arpeggios, steady beat"),
+    "jazz": ("Jazz", "swinging jazz trio, upright bass, brushed drums, piano"),
+    "rock": ("Rock", "instrumental rock, electric guitars, bass, drums"),
+}
+MUSIC_LANGUAGES = {"de": "Deutsch", "en": "Englisch"}
+# What Stable Audio is to make; a style only for music.
+MUSIC_CATEGORIES = {"music": "Musikstück", "instrument": "Einzelnes Instrument", "sfx": "Geräusch"}
+MUSIC_BPM = (40, 220)
+MUSIC_KEYS = [f"{n} {m}" for n in ("C", "D", "E", "F", "G", "A", "B") for m in ("major", "minor")]
 # Animieren with an end picture.
 FIRST_LAST = "ltx-25-first-last-frame"
 # Animieren and the video model of Erzeugen: how long a clip may be.
@@ -560,6 +593,14 @@ EN = {
     "Benachrichtigungen gehen hier nicht (Python-Paket cryptography fehlt)":
         "No notifications here (the Python package cryptography is missing)",
     "ComfyUI wird gerade schon gestartet": "ComfyUI is already starting", "ComfyUI wird gerade schon gestoppt": "ComfyUI is already stopping",
+    "Musik": "Music", "Lied": "Song", "Lied, andere Machart": "Song, another make",
+    "Gesang, klar und schnell": "Singing, clear and fast", "YuE2, nur nichtkommerziell": "YuE2, non-commercial only",
+    "Musik ohne Gesang, Loops, Geräusche": "Music without singing, loops, sounds",
+    "Filmmusik": "Film score", "Klavier": "Piano", "Akustikgitarre": "Acoustic guitar", "Elektronisch": "Electronic",
+    "Deutsch": "German", "Englisch": "English",
+    "Musikstück": "Piece of music", "Einzelnes Instrument": "Single instrument", "Geräusch": "Sound",
+    "Bitte einen Stil wählen oder die Musik beschreiben": "Please choose a style or describe the music",
+    "Bitte das Geräusch beschreiben": "Please describe the sound",
     # notifications
     "Keine Fehler gefunden": "No flaws found", "Zum Ansehen tippen": "Tap to see it",
 }
@@ -929,6 +970,8 @@ def run_job(jid):
         model = job.get("model")
         if job.get("after"):
             take_step_input(job, d)
+        if job.get("music"):
+            return run_music(job, d)
         if job.get("video"):
             return run_clip(job, d)
         if job["action"] == "check":
@@ -1045,6 +1088,45 @@ def run_song(job, d):
     poster(d)
     update_job(jid, state="done", finished=time.time(), phase=None, result_size=size, seed=form["seed"], sections=n)
     app.logger.info("job %s sing: %d section(s), %.0f s", jid, n, time.time() - job["started"])
+
+
+def music_prompt(job):
+    """What the music model reads: the style's tags, the voice, and the user's
+    words in English, as these models are described to."""
+    m = job["music"]
+    sings = MUSIC_MODELS[m["kind"]].get("sings")
+    styles = MUSIC_STYLES if sings else INSTRUMENTAL_STYLES
+    own = job.get("text") or ""
+    if own and job.get("lang") != "en":
+        own = in_english(own, MUSIC_SYSTEM, "music.json")
+    parts = ["solo instrument" if m.get("category") == "instrument" else "",
+             styles[m["style"]][1] if m.get("style") in styles else "",
+             SONG_VOICES[m["voice"]][1] if sings and m.get("voice") in SONG_VOICES else "", own]
+    return ", ".join(p for p in parts if p)
+
+
+def run_music(job, d):
+    """Musik: the piece through the image API, kept as the MP3 it answers with."""
+    m = job["music"]
+    spec = MUSIC_MODELS[m["kind"]]
+    prompt = music_prompt(job)
+    check_cancel(job["id"])
+    body = {"model": job["model"], "prompt": prompt, "duration": job["seconds"]}
+    if spec.get("sings"):
+        lyrics = m["lyrics"] if re.search(r"^\s*\[", m["lyrics"], re.M) else "[Verse]\n" + m["lyrics"]
+        body.update(lyrics=lyrics, language=m["language"])
+    else:
+        body["reprompt"] = False               # broken in ComfyUI as it runs here, see set_music
+    if spec.get("fine"):                      # as in song(): under 30 s the plan left the singing out
+        body.update(plan=job["seconds"] >= 30, **{k: m[k] for k in ("bpm", "key") if m.get(k)})
+    r = requests.post(f"{ARGS.api}/v1/audio/music", timeout=ARGS.timeout, json=body)
+    if r.status_code != 200:
+        raise RuntimeError(api_error(r))
+    check_cancel(job["id"])
+    (d / "result.mp3").write_bytes(r.content)
+    update_job(job["id"], state="done", finished=time.time(), prompt=prompt, seed=r.headers.get("X-Seed"))
+    app.logger.info("job %s music (%s): %d s in %.0f s", job["id"], job["model"], job["seconds"],
+                    time.time() - job["started"])
 
 
 def vision_state():
@@ -1457,6 +1539,12 @@ LYRICS_SYSTEM = (
     "{lines} short lines that rhyme and are easy to sing, about the wish — or, without one, about the photo and "
     "who is in it. Mark the parts with [Verse] and [Chorus], each on a line of its own. Only the lyrics: no "
     "title, no preamble, no quotes, no explanation; never ask back.")
+# … and for Musik: a song of its own, no photo, in the language it is sung in.
+MUSIC_LYRICS_SYSTEM = (
+    "You write the lyrics of a {style} song. Write in {lang}: exactly {lines} short lines in all — count them, the "
+    "song is no longer — that rhyme and are easy to sing, about the wish, or, without one, about a cheerful, "
+    "general theme. The parts: {parts}, each marked in square brackets on a line of its own; a repeated chorus is "
+    "written out again. Only the lyrics: no title, no preamble, no quotes, no explanation; never ask back.")
 # ✨ Text vorschlagen for Sprechen lassen: the words the photo says, short enough
 # for the voice's VOICE_MAX seconds.
 SPEECH_SYSTEM = (
@@ -1476,10 +1564,23 @@ VOICE_SYSTEM = (
     "explain.")
 
 
+MUSIC_SYSTEM = (
+    "Translate this description of a piece of music or of a sound, in any language, into English for an audio "
+    "model: what is heard, genre, mood, instruments, tempo, voice, as far as it says — short phrases separated by "
+    "commas. Never add anything it does not mention. Only the phrases, at most 60 words; never ask back or "
+    "explain.")
+
+
 def voice_in_english(description):
     """The description in English, as VoiceDesign understands it; as it is without the model."""
+    return in_english(description, VOICE_SYSTEM, "voices.json")
+
+
+def in_english(description, system, store):
+    """A description translated by the language model as `system` says, kept in
+    `store` so the same one stays the same; as it is without the model."""
     key = " ".join(description.lower().split())
-    path = Path(ARGS.data) / "voices.json"
+    path = Path(ARGS.data) / store
     try:
         known = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -1491,16 +1592,16 @@ def voice_in_english(description):
     try:
         ensure_expander()
         r = requests.post(f"{expander_url()}/v1/chat/completions", timeout=120, json={
-            "messages": [{"role": "system", "content": VOICE_SYSTEM}, {"role": "user", "content": description}],
-            "max_tokens": 80, "temperature": 0})
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": description}],
+            "max_tokens": 160, "temperature": 0})
         _expand["used"] = time.time()
         out = r.json()["choices"][0]["message"]["content"].strip().strip('"„“”').strip()
     except (Refused, requests.RequestException, ValueError, KeyError, IndexError) as e:
-        app.logger.info("voice description not translated: %s", e)
+        app.logger.info("description not translated: %s", e)
         return description
     if not out:
         return description
-    known[key] = out[:300]
+    known[key] = out[:600]
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(known, ensure_ascii=False, indent=1))
     tmp.replace(path)
@@ -1690,7 +1791,8 @@ def expand_text():
             return error("Ausbauen ist hier nicht eingerichtet", 501)
         f = request.form
         action, text = f.get("action", ""), (f.get("text") or "").strip()
-        lyrics, speech = action == "lyrics", action == "speech"
+        music = action == "music"                 # the lyrics for Musik
+        lyrics, speech = action == "lyrics" or music, action == "speech"
         if action not in EXPAND_TASKS and not lyrics and not speech:
             raise Refused("Für diese Aktion gibt es kein Ausbauen")
         if not text and not lyrics and not speech and action not in EXPAND_EMPTY:
@@ -1698,13 +1800,23 @@ def expand_text():
         if len(text) > 2000:
             raise Refused("der Text ist zu lang")
         language = "German" if lang() == "de" else "English"
-        data, _ = picture("image", "from") if action != "generate" else (None, None)
+        data, _ = picture("image", "from") if action != "generate" and not music else (None, None)
         if not text and not data and action in EXPAND_EMPTY:
             raise Refused("Erst ein Foto wählen oder ein paar Wörter schreiben")
         # Lyrics and words to say need neither: without them a cheerful, general theme —
         # asked for the photo it lacked, the model asked back for it, into the text field.
         none = "There is no wish." if data else "There is no wish and no photo: choose a cheerful, general theme."
-        if lyrics:
+        if music:
+            try:
+                seconds = min(MUSIC_LENGTHS[-1], max(MUSIC_LENGTHS[0], int(f.get("seconds") or 60)))
+            except ValueError:
+                seconds = 60
+            style = MUSIC_STYLES.get(f.get("style"), ("", "pop"))[1].split(",")[0]
+            system = MUSIC_LYRICS_SYSTEM.format(
+                style=style, lines=music_lines(seconds), parts=music_parts(music_lines(seconds)),
+                lang=EN[MUSIC_LANGUAGES.get(f.get("language"), "Deutsch" if lang() == "de" else "Englisch")])
+            content = [{"type": "text", "text": f"The wish: {text}" if text else "There is no wish."}]
+        elif lyrics:
             try:
                 seconds = min(SONG_MAX, max(SECTION, int(f.get("seconds") or 20)))
             except ValueError:
@@ -1733,7 +1845,7 @@ def expand_text():
         ensure_expander()
         r = requests.post(f"{expander_url()}/v1/chat/completions", timeout=120, json={
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
-            "max_tokens": 800 if lyrics else 120 if speech else 260,
+            "max_tokens": 2000 if music else 800 if lyrics else 120 if speech else 260,
             "temperature": 0.8 if lyrics or speech else 0.3})
         _expand["used"] = time.time()
         out = r.json()["choices"][0]["message"]["content"].strip().strip('"„“”').strip()
@@ -1741,7 +1853,9 @@ def expand_text():
             raise Refused("Das Sprachmodell hat nichts geschrieben")
         if speech:
             return jsonify({"text": clip_words(out, SPEAK_MAX)})
-        return jsonify({"text": out[:LYRICS_MAX if lyrics else 2000]})
+        if music:                                  # more lines than the song has room for are not sung
+            out = clip_lines(out, math.ceil(music_lines(seconds) * 1.25))
+        return jsonify({"text": out[:MUSIC_LYRICS_MAX if music else LYRICS_MAX if lyrics else 2000]})
     except Refused as e:
         return error(str(e))
     except (requests.RequestException, ValueError, KeyError, IndexError):
@@ -1898,8 +2012,94 @@ def actions():
                     "voices": voices, "speak_max": SPEAK_MAX, "song_max": SONG_MAX, "lyrics_max": LYRICS_MAX,
                     "song_styles": [[k, tr(v[0])] for k, v in SONG_STYLES.items()],
                     "song_voices": [[k, tr(v[0])] for k, v in SONG_VOICES.items()],
+                    "music": music_offer(avail),
                     "variants_max": VARIANTS_MAX, "expand": bool(getattr(ARGS, "expand_slot", 0)),
                     "groups": [tr(g) for g, _ in GROUPS], "styles": [[k, tr(v[0])] for k, v in STYLES.items()]})
+
+
+def music_lines(seconds):
+    """How many lines fill a song: two for 10 s in the ones made without
+    ACE-Step's planning, then about 2.5, with room for an intro and a break."""
+    return max(2, round(seconds / 10 * (2 if seconds < 30 else 2.5)))
+
+
+def music_parts(lines):
+    """The parts a song of so many lines has room for."""
+    return ("one [Verse] and nothing else" if lines <= 5 else "one [Verse] and one [Chorus]" if lines <= 10
+            else "[Verse] and [Chorus] in turn" if lines <= 30 else "[Verse] and [Chorus] in turn, with a [Bridge] late")
+
+
+def clip_lines(text, limit):
+    """The first `limit` sung lines; no part's mark, or its first line alone, at the end of what was cut."""
+    out, n, part, cut = [], 0, 0, False            # part: the sung lines of the part it is in
+    for line in text.splitlines():
+        mark = line.strip().startswith("[")
+        if line.strip() and not mark and n == limit:
+            cut = True
+            break
+        out.append(line)
+        if mark:
+            part = 0
+        elif line.strip():
+            n, part = n + 1, part + 1
+    while out and not out[-1].strip():
+        out.pop()
+    if cut and part == 1 and n > 1:
+        out.pop()
+    while out and (not out[-1].strip() or out[-1].strip().startswith("[")):
+        out.pop()
+    return "\n".join(out)
+
+
+def music_offer(avail):
+    """What the page's Musik offers."""
+    return {"models": [{"id": k, "label": tr(v["label"]), "hint": tr(v["hint"]), "sings": bool(v.get("sings")),
+                        "fine": bool(v.get("fine")), "times": v["seconds"], "available": avail(v["model"])}
+                       for k, v in MUSIC_MODELS.items()],
+            "lengths": list(MUSIC_LENGTHS), "lyrics_max": MUSIC_LYRICS_MAX, "bpm": list(MUSIC_BPM), "keys": MUSIC_KEYS,
+            **{name: [[k, tr(v[0] if isinstance(v, tuple) else v)] for k, v in table.items()]
+               for name, table in (("styles", MUSIC_STYLES), ("instrumental_styles", INSTRUMENTAL_STYLES),
+                                   ("voices", SONG_VOICES), ("languages", MUSIC_LANGUAGES),
+                                   ("categories", MUSIC_CATEGORIES))}}
+
+
+def music_jobs(f, text):
+    """Musik: one job for each variant, each with a seed of its own."""
+    kind = f.get("model") or next(iter(MUSIC_MODELS))
+    if kind not in MUSIC_MODELS:
+        raise Refused("unbekanntes Modell")
+    spec = MUSIC_MODELS[kind]
+    seconds = int(f.get("seconds") or 60)
+    if seconds not in MUSIC_LENGTHS:
+        raise Refused("ungültige Länge")
+    styles = MUSIC_STYLES if spec.get("sings") else INSTRUMENTAL_STYLES
+    m = {"kind": kind, "style": f.get("style") if f.get("style") in styles else None}
+    if spec.get("sings"):
+        m["lyrics"] = (f.get("lyrics") or "").replace("\r\n", "\n").strip()
+        if not m["lyrics"]:
+            raise Refused("Bitte erst einen Liedtext eingeben")
+        if len(m["lyrics"]) > MUSIC_LYRICS_MAX:
+            raise Refused(f"Höchstens {MUSIC_LYRICS_MAX} Zeichen Liedtext")
+        m["voice"] = f.get("voice") if f.get("voice") in SONG_VOICES else next(iter(SONG_VOICES))
+        m["language"] = f.get("language") if f.get("language") in MUSIC_LANGUAGES else lang()
+    else:
+        m["category"] = f.get("category") if f.get("category") in MUSIC_CATEGORIES else "music"
+        if m["category"] != "music":
+            m["style"] = None
+        if m["category"] == "sfx" and not text:
+            raise Refused("Bitte das Geräusch beschreiben")
+    if not m["style"] and not text:
+        raise Refused("Bitte einen Stil wählen oder die Musik beschreiben")
+    if spec.get("fine"):
+        if f.get("bpm"):
+            m["bpm"] = min(MUSIC_BPM[1], max(MUSIC_BPM[0], int(f["bpm"])))
+        if f.get("key") in MUSIC_KEYS:
+            m["key"] = f["key"]
+    n = min(VARIANTS_MAX, max(1, int(f.get("n") or 1)))
+    group = {"group": uuid.uuid4().hex[:10], "variants": n} if n > 1 else {}
+    return [new_job({"action": "music", "label": "Musik", "text": text, "lang": lang(), "music": m, "seconds": seconds,
+                     "model": spec["model"], "model_label": spec["label"], "choice": kind, "png": False,
+                     **(dict(group, variant=i + 1) if group else {})}) for i in range(n)]
 
 
 def new_job(fields, files=()):
@@ -1921,7 +2121,7 @@ def new_job(fields, files=()):
 def repair_job(action, f):
     """Fehler suchen on a finished picture, or Reparieren from a check's boxes."""
     parent = read_job(f.get("from") or "")
-    if parent is None or not visible(parent) or parent["state"] != "done" or parent.get("video"):
+    if parent is None or not visible(parent) or parent["state"] != "done" or parent.get("video") or parent.get("music"):
         raise Refused("das Bild gibt es nicht (mehr)")
     if action == "check" and parent.get("png"):
         raise Refused("ein freigestelltes Bild lässt sich nicht prüfen")   # Inpaint has no background there
@@ -2082,6 +2282,8 @@ def make_jobs():
                               frame_model=resolve(frame, uncensored), uncensored=uncensored and frame in UNCENSORED)
             jobs = [new_job(fields) for _ in range(n)]       # one job per picture: each its own card
             return jsonify([public(j) for j in jobs])
+        if action == "music":
+            return jsonify([public(j) for j in music_jobs(f, text)])
         if action in ("check", "repair"):
             return jsonify([public(repair_job(action, f))])
         if action in RECIPES:
@@ -2176,9 +2378,10 @@ def list_jobs():
 
 def archive_match(job, q, kind, star, failed, since, until):
     if q and not all(w in " ".join(str(job.get(k) or "") for k in ("text", "label", "model_label", "style")).lower()
+                     + " " + ((job.get("music") or {}).get("lyrics") or "").lower()
                      + " " + tr(job.get("label") or "").lower() for w in q.split()):
         return False
-    if kind == "video" and not job.get("video") or kind == "image" and job.get("video"):
+    if kind and kind != ("music" if job.get("music") else "video" if job.get("video") else "image"):
         return False
     if star and not job.get("star") or failed and job["state"] != "failed":
         return False
@@ -2188,7 +2391,7 @@ def archive_match(job, q, kind, star, failed, since, until):
 @app.get("/darkroom/api/archive")
 def archive():
     """All jobs, nothing deleted but by hand: searched (q, in the wish, the
-    action, the model), filtered (action, kind image|video, star, failed, since
+    action, the model), filtered (action, kind image|video|music, star, failed, since
     and until in epoch seconds), a page from offset. With the count of each
     action under the other filters, and what the whole archive takes on disk."""
     a = request.args
@@ -2253,6 +2456,11 @@ def job_image(jid, which):
         mime = "image/png" if which == "mask" else "audio/wav" if src.suffix == ".wav" else "audio/mpeg"
         return send_file(src, mimetype=mime, max_age=86400)
     name = f"{job['label'].lower()}-{jid}"
+    if job.get("music"):
+        if which != "result" or request.args.get("thumb") or not (d / "result.mp3").is_file():
+            return error("not there", 404)
+        return send_file(d / "result.mp3", mimetype="audio/mpeg", max_age=86400, conditional=True,
+                         as_attachment=bool(request.args.get("download")), download_name=name + ".mp3")
     if job.get("video") and which in ("result", "poster"):
         # The clip as it came (Range requests for the phone's player), and its still.
         if which == "result" and not request.args.get("thumb"):

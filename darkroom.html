@@ -96,6 +96,15 @@ main { padding: 0 16px; max-width: 640px; margin: 0 auto; display: flex; flex-di
 .voice .btn.rec { color: var(--bad); font-weight: 650; }
 .voice .btn.rec.on { background: var(--bad); border-color: var(--bad); color: #fff; }
 .voice audio { width: 100%; }
+.more-opts { margin-top: 12px; }
+.more-opts summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+.more-opts .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.more-opts input, .more-opts select { width: 100%; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 4px; }
+.stage .piece { width: min(560px, 100%); max-height: 100%; overflow-y: auto; touch-action: pan-y; padding: 20px 16px; color: #fff; text-align: center; }
+.stage .piece .note-sign { font-size: 64px; line-height: 1.1; opacity: .85; }
+.stage .piece audio { width: 100%; margin: 14px 0; }
+.stage .piece pre { white-space: pre-wrap; font: inherit; text-align: left; margin: 0; opacity: .9; }
 .voice label.btn { display: flex; align-items: center; justify-content: center; }
 .voice input { display: none; }
 .action, .model { text-align: left; border: 1.5px solid var(--line); background: var(--panel); border-radius: 12px;
@@ -375,6 +384,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
   <div class="seg" id="mode">
     <button type="button" data-mode="edit" aria-pressed="true">Bearbeiten</button>
     <button type="button" data-mode="generate" aria-pressed="false">Erzeugen</button>
+    <button type="button" data-mode="music" aria-pressed="false">Musik</button>
   </div>
 
   <!-- ── Bearbeiten ── -->
@@ -518,8 +528,40 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
     </div>
   </section>
 
+  <!-- ── Musik ── -->
+  <section class="card hidden" id="musicCard">
+    <h2>Musik machen</h2>
+    <div class="options" style="margin-top:0">
+      <div class="field"><label>Was soll es werden?</label><div class="models" id="musicModels"></div></div>
+      <div class="field" id="musicCategoryWrap"><label>Art</label><div class="chips" id="musicCategories"></div></div>
+      <div class="field" id="musicStyleWrap"><label>Stil</label><div class="chips" id="musicStyles"></div></div>
+      <div class="field"><label for="musicText" id="musicTextLabel">Beschreibung (optional)</label>
+        <textarea id="musicText" rows="2" maxlength="2000"></textarea></div>
+      <div id="musicSings">
+        <div class="field"><label>Stimme</label><div class="chips" id="musicVoices"></div></div>
+        <div class="field"><label>Sprache</label><div class="chips" id="musicLanguages"></div></div>
+      </div>
+      <div class="field"><label>Länge</label><div class="chips" id="musicLengths"></div></div>
+      <div class="field" id="musicLyricsWrap"><label for="musicLyrics">Liedtext</label>
+        <textarea id="musicLyrics" rows="8" placeholder="z. B. Heute ist ein schöner Tag, weil ich dich so gerne mag. [Chorus] Alles Gute, hoch sollst du leben!"></textarea>
+        <div class="textactions"><button class="link hidden" type="button" data-expand="music" id="expandMusic">✨ Text schreiben</button>
+          <button class="link hidden" type="button" data-undo="music" id="undoMusic">Rückgängig</button></div>
+        <p class="note">✨ Text schreiben dichtet aus ein paar Stichworten im Feld, passend zu Stil, Sprache und Länge. [Verse] und [Chorus] in eigenen Zeilen gliedern das Lied.</p></div>
+      <details class="more-opts" id="musicMore"><summary>Mehr</summary>
+        <div class="pair"><label>Tempo (BPM)<input type="number" id="musicBpm" inputmode="numeric" placeholder="automatisch"></label>
+          <label>Tonart<select id="musicKey"><option value="">automatisch</option></select></label></div></details>
+      <div class="field"><label>Varianten – jede mit anderem Zufall, die beste behalten</label>
+        <div class="seg small" id="musicCount">
+          <button type="button" data-n="1" aria-pressed="true">1</button><button type="button" data-n="2" aria-pressed="false">2</button>
+          <button type="button" data-n="3" aria-pressed="false">3</button>
+        </div></div>
+      <p class="note" id="musicEstimate"></p>
+      <a class="link help" id="musicHelp" href="/darkroom/help#music">Beispiel und Tipps</a>
+    </div>
+  </section>
+
   <div class="card">
-    <label class="toggle">
+    <label class="toggle" id="uncRow">
       <span>Unzensiert<small>Modelle ohne Inhaltsfilter, wo es sie gibt</small></span>
       <span class="switch"><input type="checkbox" id="unc"><i></i></span>
     </label>
@@ -556,9 +598,10 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
       <label>Bis<input type="date" id="archTo"></label>
     </div>
     <div class="chips" id="archKind">
-      <button type="button" data-v="" aria-pressed="true">Bilder und Videos</button>
+      <button type="button" data-v="" aria-pressed="true">Alles</button>
       <button type="button" data-v="image" aria-pressed="false">Bilder</button>
       <button type="button" data-v="video" aria-pressed="false">Videos</button>
+      <button type="button" data-v="music" aria-pressed="false">Musik</button>
       <button type="button" data-f="star" aria-pressed="false">★ Favoriten</button>
       <button type="button" data-f="failed" aria-pressed="false">Fehler</button>
     </div>
@@ -581,6 +624,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
     <button type="button" id="vCheck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4M11 9v4"/></svg>Fehler&nbsp;suchen</button>
     <button type="button" class="primary hidden" id="vRepair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Reparieren</button>
     <button type="button" id="vMore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Weiter&nbsp;bearbeiten</button>
+    <button type="button" class="hidden" id="vSing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg>Foto singt es</button>
     <button type="button" id="vAgain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Nochmal</button>
     <button type="button" id="vDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>Löschen</button>
   </div>
@@ -660,6 +704,8 @@ const S = {
   genModel: "z-image-turbo", aspect: "1:1", count: 1, variants: 1, clipSeconds: [], seconds: 5, style: "watercolour", keep: "0", voice: null, voiceMax: 10, voices: [], songMax: 30, songStyles: [], songVoices: [],
   songStyle: recall("songStyle") || "", songVoice: recall("songVoice") || "", songSeconds: 20, speakVoice: recall("speakVoice") || "", cloneRef: null, groups: [], styles: [], genSeconds: 5, genQuality: "fast",
   source: null, source2: null,   // {blob, url, w, h} | {from: jobId, url, w, h}
+  music: { offer: null, kind: recall("musicKind") || "song", style: recall("musicStyle") || "pop", instrumentalStyle: recall("musicInstrumental") || "film",
+           voice: recall("musicVoice") || "frau", language: "", seconds: Number(recall("musicSeconds")) || 60, category: "music", count: 1 },
   mask: null,                    // {blob, preview} — transparent where to redraw
   jobs: [], viewing: null, pollTimer: null,
 };
@@ -679,6 +725,26 @@ const LANG = (recall("lang") || navigator.language || "de").startsWith("de") ? "
 const EN = {
   // the page as it is written
   "ComfyUI ist aus.": "ComfyUI is off.", "Starten": "Start", "Bearbeiten": "Edit", "Erzeugen": "Create",
+  "Musik": "Music", "Musik machen": "Make music", "Was soll es werden?": "What should it be?", "Art": "Kind",
+  "Beschreibung (optional)": "Description (optional)", "Beschreibung": "Description", "Sprache": "Language", "Alles": "Everything",
+  "Mehr": "More", "Tempo (BPM)": "Tempo (BPM)", "Tonart": "Key", "automatisch": "automatic", "Foto singt es": "Photo sings it",
+  "✨ Text schreiben dichtet aus ein paar Stichworten im Feld, passend zu Stil, Sprache und Länge. [Verse] und [Chorus] in eigenen Zeilen gliedern das Lied.":
+    "✨ Write lyrics writes them from a few words in the field, to fit style, language and length. [Verse] and [Chorus] on lines of their own give the song its parts.",
+  "z. B. langsam und verträumt, mit Akustikgitarre": "e.g. slow and dreamy, with acoustic guitar",
+  "z. B. ruhig beginnen, dann immer größer werden": "e.g. begin quietly, then grow bigger and bigger",
+  "z. B. Regen auf einem Zeltdach, in der Ferne Donner": "e.g. rain on a tent roof, thunder far away",
+  "z. B. Flamenco-Gitarre, schnelle Läufe": "e.g. flamenco guitar, fast runs",
+  "Musik machen ›": "Make music ›", "{n} Stücke machen ›": "Make {n} pieces ›",
+  "Bitte das Geräusch beschreiben": "Please describe the sound",
+  "Bitte einen Stil wählen oder die Musik beschreiben": "Please choose a style or describe the music",
+  "Dauert {d}. Das Stück kommt in den Verlauf.": "Takes {d}. The piece goes into the history.",
+  "{n} Stücke nacheinander, je {d}. Jedes kommt einzeln in den Verlauf.": "{n} pieces one after the other, {d} each. Each goes into the history on its own.",
+  "Kurzen Liedern fehlt ab und zu der Gesang – dann hilft eine zweite Variante.":
+    "Short songs now and then come without singing – a second variant helps.",
+  "Liedtext geschrieben – lesen, anpassen, dann los": "Lyrics written – read, adjust, then go",
+  "Jetzt ein Foto wählen – es singt die ersten {n} Sekunden.": "Now choose a photo – it sings the first {n} seconds.",
+  "Jetzt ein Foto wählen – es singt das Lied.": "Now choose a photo – it sings the song.",
+  "Tempo: {a} bis {b} BPM": "Tempo: {a} to {b} BPM",
   "Bild": "Picture", "Aus der Galerie": "From the gallery", "Foto aufnehmen": "Take a photo", "Ausgangsbild": "Source picture",
   "Anderes Bild": "Another picture", "Was soll passieren?": "What should happen?", "Schnell": "Fast", "Gründlich": "Thorough",
   "Modell": "Model", "Galerie": "Gallery", "Aufnehmen": "Take one", "Zweites Bild": "Second picture", "Entfernen": "Remove",
@@ -709,7 +775,7 @@ const EN = {
   "Benachrichtigen, wenn fertig": "Notify me when done", "Auf diesem Gerät, auch bei gesperrtem Bildschirm": "On this device, also with the screen locked",
   "Verlauf": "History", "Archiv": "Archive", "Archiv · {n}": "Archive · {n}", "Suchen: z. B. Fee, Geburtstag, Animieren": "Search: e.g. fairy, birthday, animate",
   "Heute": "Today", "7 Tage": "7 days", "30 Tage": "30 days", "Dieses Jahr": "This year", "Zeitraum …": "Period …",
-  "Von": "From", "Bis": "To", "Bilder und Videos": "Pictures and videos", "Bilder": "Pictures", "Videos": "Videos",
+  "Von": "From", "Bis": "To", "Bilder": "Pictures", "Videos": "Videos",
   "Alle Aktionen": "All actions", "{n} von {all} · zusammen {size}": "{n} of {all} · {size} in all", "Mehr laden": "Load more",
   "Nichts gefunden.": "Nothing found.", "★ Favoriten": "★ Favourites", "Noch nichts bearbeitet.": "Nothing edited yet.", "Bild wählen": "Choose a picture",
   "Schließen": "Close", "Sichern": "Save", "Fehler suchen": "Find flaws", "Reparieren": "Repair",
@@ -911,7 +977,6 @@ async function loadActions() {
   S.songMax = r.song_max || 60; S.songStyles = r.song_styles || []; S.songVoices = r.song_voices || [];
   $("lyrics").maxLength = r.lyrics_max || 600; renderSong();
   $("speakText").maxLength = r.speak_max || 150; renderSpeak(); S.expand = !!r.expand;
-  $("voiceMax").textContent = S.voiceMax;
   const box = $("actions"); box.innerHTML = "";
   const grids = {};
   for (const g of S.groups) {
@@ -945,6 +1010,7 @@ async function loadActions() {
   }
   chooseAction(S.action || recall("action") || "colorize", true);
   renderGen();
+  loadMusic(r.music);
 }
 
 function secondsChips(box, onPick) {
@@ -958,6 +1024,10 @@ function secondsChips(box, onPick) {
 
 // How long a job takes: a clip by its length (the times are for 5 s).
 function typical(job) {
+  if (job.music) {
+    const m = S.music.offer && S.music.offer.models.find((x) => x.id === job.music.kind);
+    return m ? musicTime(m, job.seconds) : null;
+  }
   if (job.action === "check") return 150;                     // vision model up, check, down
   if (job.action === "repair") return (job.quality === "best" ? 80 : 30) * Math.max(1, (job.boxes || []).length);
   if (job.action === "generate") {
@@ -1088,11 +1158,129 @@ function renderGen() {
   renderGo();
 }
 
+// ── Musik ────────────────────────────────────────────────
+function chipRow(box, list, current, onPick) {
+  if ($(box).dataset.items !== JSON.stringify(list)) {
+    $(box).dataset.items = JSON.stringify(list);
+    $(box).replaceChildren(...list.map(([v, label]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.v = v; b.textContent = label; b.onclick = () => onPick(String(v));
+      return b;
+    }));
+  }
+  press(box, "v", current);
+}
+
+function loadMusic(offer) {
+  if (!offer) return;
+  const M = S.music; M.offer = offer;
+  if (!M.language) M.language = recall("musicLanguage") || LANG;
+  $("musicLyrics").maxLength = offer.lyrics_max;
+  $("musicBpm").min = offer.bpm[0]; $("musicBpm").max = offer.bpm[1];
+  while ($("musicKey").options.length > 1) $("musicKey").remove(1);
+  for (const k of offer.keys) $("musicKey").add(new Option(LANG === "de" ? k.replace("B ", "H ").replace("major", "Dur").replace("minor", "Moll") : k, k));
+  modelCards("musicModels", offer.models, (m) => { M.kind = m.id; store("musicKind", m.id); renderMusic(); });
+  renderMusic();
+}
+
+const musicModel = () => S.music.offer && S.music.offer.models.find((m) => m.id === S.music.kind);
+const musicTime = (m, seconds) => Math.round(m.times[0] + m.times[1] * seconds);
+const clock = (s) => s < 60 ? s + " s" : Math.floor(s / 60) + (s % 60 ? ":" + String(s % 60).padStart(2, "0") : "") + " min";
+
+function renderMusic() {
+  const M = S.music, o = M.offer;
+  if (!o) return;
+  for (const m of o.models) m.seconds = musicTime(m, M.seconds);
+  M.kind = settle(o.models, M.kind);
+  renderModels("musicModels", o.models, M.kind);
+  const m = musicModel(), key = m.sings ? "style" : "instrumentalStyle";
+  const pick = (k, name) => (v) => { M[k] = v; if (name) store(name, v); renderMusic(); };
+  chipRow("musicCategories", o.categories, M.category, pick("category"));
+  // a style once more: none, only the description
+  chipRow("musicStyles", m.sings ? o.styles : o.instrumental_styles, M[key],
+          (v) => { M[key] = M[key] === v ? "" : v; store(m.sings ? "musicStyle" : "musicInstrumental", M[key]); renderMusic(); });
+  chipRow("musicVoices", o.voices, M.voice, pick("voice", "musicVoice"));
+  chipRow("musicLanguages", o.languages, M.language, pick("language", "musicLanguage"));
+  chipRow("musicLengths", o.lengths.map((n) => [n, clock(n)]), M.seconds,
+          (v) => { M.seconds = Number(v); store("musicSeconds", v); renderMusic(); });
+  const styled = m.sings || M.category === "music";
+  show("musicCategoryWrap", !m.sings); show("musicStyleWrap", styled);
+  show("musicSings", m.sings); show("musicLyricsWrap", m.sings); show("musicMore", m.fine);
+  $("musicTextLabel").textContent = t(styled && M[key] ? "Beschreibung (optional)" : "Beschreibung");
+  $("musicText").placeholder = t(m.sings ? "z. B. langsam und verträumt, mit Akustikgitarre"
+    : { sfx: "z. B. Regen auf einem Zeltdach, in der Ferne Donner", instrument: "z. B. Flamenco-Gitarre, schnelle Läufe" }[M.category]
+      || "z. B. ruhig beginnen, dann immer größer werden");
+  press("musicCount", "n", M.count);
+  const d = duration(m.seconds);
+  $("musicEstimate").textContent = t(M.count > 1 ? "{n} Stücke nacheinander, je {d}. Jedes kommt einzeln in den Verlauf."
+                                                 : "Dauert {d}. Das Stück kommt in den Verlauf.", { n: M.count, d })
+    + (m.fine && M.seconds <= 30 ? " " + t("Kurzen Liedern fehlt ab und zu der Gesang – dann hilft eine zweite Variante.") : "");
+  renderGo();
+}
+
+// The form as fields; null (and why, under the form) when something is missing.
+function musicFields() {
+  const M = S.music, m = musicModel(), text = $("musicText").value.trim();
+  const refuse = (why, field) => { $("formErr").textContent = why; $(field).focus(); return null; };
+  const style = m.sings ? M.style : M.category === "music" ? M.instrumentalStyle : "";
+  const out = { action: "music", model: m.id, text, style, seconds: M.seconds, n: M.count };
+  if (m.sings) {
+    out.lyrics = $("musicLyrics").value.trim(); out.voice = M.voice; out.language = M.language;
+    if (!out.lyrics) return refuse(t("Bitte erst einen Liedtext eingeben"), "musicLyrics");
+  } else out.category = M.category;
+  if (!style && !text) return refuse(t(!m.sings && M.category === "sfx" ? "Bitte das Geräusch beschreiben"
+    : "Bitte einen Stil wählen oder die Musik beschreiben"), "musicText");
+  if (m.fine) {
+    const [a, b] = M.offer.bpm, bpm = $("musicBpm").value.trim();
+    if (!$("musicBpm").checkValidity() || (bpm && !/^\d+$/.test(bpm))) {
+      $("musicMore").open = true; return refuse(t("Tempo: {a} bis {b} BPM", { a, b }), "musicBpm");
+    }
+    out.bpm = bpm; out.key = $("musicKey").value;
+  }
+  return out;
+}
+
+// What a job says of itself: its text, or a song's first line.
+function wordsOf(j) {
+  if (j.text || !j.music) return j.text || "";
+  return (j.music.lyrics || "").split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("[")) || "";
+}
+
+function showMusic(job) {
+  const box = document.createElement("div"); box.className = "piece";
+  const sign = document.createElement("div"); sign.className = "note-sign"; sign.textContent = "♪";
+  const a = document.createElement("audio"); a.controls = true; a.src = `${API}/jobs/${job.id}/result`;
+  box.append(sign, a);
+  if (job.music.lyrics) { const pre = document.createElement("pre"); pre.textContent = job.music.lyrics; box.appendChild(pre); }
+  $("stage").appendChild(box);
+  a.play().catch(() => {});                          // opened by a tap it may; else its own button
+}
+
+// Foto singt es: the song to Singen lassen, which takes its first songMax seconds.
+async function singIt() {
+  const job = jobById(S.viewing.id), m = job.music;
+  try {
+    const r = await fetch(`${API}/jobs/${job.id}/result`);
+    if (!r.ok) throw new Error(t("Fehler {n}", { n: r.status }));
+    const blob = await r.blob();
+    setMode("edit"); chooseAction("sing", true); S.batch = null;
+    await setVoice(blob, "lied.mp3", true);
+    $("lyrics").value = m.lyrics || ""; E.before.lyrics = null; $("text").value = "";
+    if (S.songStyles.some(([k]) => k === m.style)) S.songStyle = m.style;
+    if (S.songVoices.some(([k]) => k === m.voice)) S.songVoice = m.voice;
+    S.songSeconds = Math.min(job.seconds, S.songMax);
+    renderSong(); renderEdit(); $("songBtn").textContent = t("Neues Lied machen");
+    closeViewer(); window.scrollTo({ top: 0, behavior: "smooth" });
+    toast(job.seconds > S.songMax ? t("Jetzt ein Foto wählen – es singt die ersten {n} Sekunden.", { n: S.songMax })
+                                  : t("Jetzt ein Foto wählen – es singt das Lied."), 4000);
+  } catch (e) { toast(e.message); }
+}
+
 function setMode(mode) {
   S.mode = mode; store("mode", mode);
   press("mode", "mode", mode);
   for (const id of ["editPicture", "editAction"]) show(id, mode === "edit");
-  show("genCard", mode === "generate");
+  show("genCard", mode === "generate"); show("musicCard", mode === "music"); show("uncRow", mode !== "music");
   $("formErr").textContent = "";
   renderGo();
 }
@@ -1362,6 +1550,7 @@ function hay(p) { return p._hay || (p._hay = fold([p.title, p.topic, p.text, ...
 
 function actionLabel(id) {
   if (id === "generate") return t("Erzeugen");
+  if (id === "music") return t("Musik");
   const a = S.actions.find((x) => x.id === id); return a ? a.label : id;
 }
 
@@ -1477,6 +1666,7 @@ function updateSave() {
   show("expandGen", S.expand && !!$("genText").value.trim() && !E.busy);
   show("undoEdit", E.before.edit != null); show("undoGen", E.before.generate != null);
   show("expandLyrics", S.expand && !E.busy); show("undoLyrics", E.before.lyrics != null);
+  show("expandMusic", S.expand && !E.busy); show("undoMusic", E.before.music != null);
   show("expandSpeech", S.expand && !E.busy); show("undoSpeech", E.before.speech != null);
 }
 
@@ -1484,18 +1674,20 @@ function updateSave() {
 // A short wish spelled out by a language model that sees the photo (and the
 // marked spot), into the text field: read it, change it, then go. Once, the
 // text before can be had back.
-// ✨ Text schreiben: the lyrics for Singen lassen, from a few words or the photo alone.
+// ✨ Text schreiben: the lyrics for Singen lassen, from a few words or the photo alone;
+// for Musik from a few words, without a photo.
 const E = { busy: false, before: { edit: null, generate: null, lyrics: null } };
-const expandField = (from) => $({ generate: "genText", lyrics: "lyrics", speech: "speakText" }[from] || "text");
+const expandField = (from) => $({ generate: "genText", lyrics: "lyrics", music: "musicLyrics", speech: "speakText" }[from] || "text");
 async function expandText(from) {
-  const field = expandField(from), lyrics = from === "lyrics", speech = from === "speech";
+  const field = expandField(from), music = from === "music", lyrics = from === "lyrics", speech = from === "speech";
   const text = field.value.trim();
   const act = S.actions.find((x) => x.id === S.action);
-  if ((!text && !lyrics && !speech && !(from === "edit" && act && act.expand_empty)) || E.busy) return;
+  if ((!text && !lyrics && !music && !speech && !(from === "edit" && act && act.expand_empty)) || E.busy) return;
   const fd = new FormData();
-  fd.append("action", from === "generate" ? "generate" : lyrics || speech ? from : S.action); fd.append("text", text);
+  fd.append("action", from === "generate" ? "generate" : lyrics || music || speech ? from : S.action); fd.append("text", text);
   if (lyrics) { fd.append("style", S.songStyle); fd.append("seconds", S.songSeconds); }
-  if (from !== "generate" && S.source) appendPicture(fd, S.source, "image", "from");
+  if (music) { fd.append("style", S.music.style); fd.append("seconds", S.music.seconds); fd.append("language", S.music.language); }
+  if (from !== "generate" && !music && S.source) appendPicture(fd, S.source, "image", "from");
   if (from === "edit" && S.mask) fd.append("mask", S.mask.blob, "mask.png");
   E.busy = true; updateSave();
   // Starting only when it does not run yet: describing the photo takes some seconds too.
@@ -1506,7 +1698,7 @@ async function expandText(from) {
   try {
     const r = await api("/expand", { method: "POST", body: fd });
     E.before[from] = field.value; field.value = r.text;
-    toast(t(lyrics ? "Liedtext geschrieben – lesen, anpassen, dann Lied machen"
+    toast(t(music ? "Liedtext geschrieben – lesen, anpassen, dann los" : lyrics ? "Liedtext geschrieben – lesen, anpassen, dann Lied machen"
             : speech ? "Text vorgeschlagen – lesen, anpassen, dann Sprechen" : "Ausgebaut – lesen, anpassen, dann los"));
   } catch (e) { toast(e.message, 5000); }
   clearTimeout(slow); E.busy = false; updateSave();
@@ -1748,6 +1940,10 @@ function renderGo() {
       : t(video ? "Video erzeugen ›" : "Erzeugen ›");
     b.disabled = !S.genModels.length; return;
   }
+  if (S.mode === "music") {
+    b.textContent = S.music.count > 1 ? t("{n} Stücke machen ›", { n: S.music.count }) : t("Musik machen ›");
+    b.disabled = !musicModel() || musicModel().available === false; return;
+  }
   if (!S.source) { b.textContent = t("Bild wählen"); b.disabled = true; return; }
   const a = S.actions.find((x) => x.id === S.action);
   b.textContent = (a ? a.label + (a.variants && S.variants > 1 ? " · " + t("{n} Varianten", { n: S.variants }) : "")
@@ -1772,6 +1968,10 @@ async function go() {
     fd.append("aspect", S.aspect); fd.append("n", String(S.count));
     const m = S.genModels.find((x) => x.id === S.genModel);
     if (m && m.video) { fd.append("seconds", String(S.genSeconds)); fd.append("quality", S.genQuality); }
+  } else if (S.mode === "music") {
+    const fields = musicFields();
+    if (!fields) return;
+    for (const [k, v] of Object.entries(fields)) fd.append(k, String(v));
   } else {
     const a = S.actions.find((x) => x.id === S.action);
     const text = $("text").value.trim();
@@ -1798,7 +1998,7 @@ async function go() {
     if (a.mask) fd.append("mask", S.mask.blob, "mask.png");
   }
   // one request per picture: the same fields, each its own source
-  const sources = S.mode === "generate" ? [null] : (S.batch || [S.source]);
+  const sources = S.mode !== "edit" ? [null] : (S.batch || [S.source]);
   const b = $("goBtn"); b.disabled = true;
   let made = [];
   try {
@@ -1870,6 +2070,7 @@ function renderJobs() {
     let thumb;
     if (j.after && j.state === "queued") {                     // a recipe's step: its picture comes later
       thumb = document.createElement("div"); thumb.className = "ph"; thumb.textContent = "⋯";
+    } else if (j.music) { thumb = document.createElement("div"); thumb.className = "ph"; thumb.textContent = "♪";
     } else if (j.state === "done" || j.action !== "generate") {
       thumb = document.createElement("img"); thumb.loading = "lazy"; thumb.alt = "";
       thumb.src = `${API}/jobs/${j.id}/${j.state === "done" ? "result" : "input"}?thumb=1`;
@@ -1882,7 +2083,8 @@ function renderJobs() {
     if (j.group) { const v = document.createElement("span"); v.className = "badge n"; v.textContent = j.variant + "/" + j.variants; title.appendChild(v); }
     if (j.chain) { const v = document.createElement("span"); v.className = "badge n"; v.textContent = t("Schritt {n}/{m}", { n: j.step, m: j.steps }); title.appendChild(v); }
     const sub = document.createElement("span");
-    sub.textContent = (j.text ? (LANG === "en" ? "“" + j.text + "” · " : "„" + j.text + "“ · ") : "") + new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const said = wordsOf(j);
+    sub.textContent = (said ? (LANG === "en" ? "“" + said + "” · " : "„" + said + "“ · ") : "") + new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     meta.append(title, sub);
     const st = document.createElement("div"); st.className = "state " + j.state; st.textContent = stateText(j);
     b.append(thumb, meta, st);
@@ -1899,16 +2101,17 @@ function openViewer(id) {
   if (location.hash !== "#job=" + id) history.replaceState(null, "", "#job=" + id);
   $("viewer").classList.add("on");
   document.body.style.overflow = "hidden";
-  $("vTitle").textContent = job.label + (job.text ? " · " + job.text : "");
+  $("vTitle").textContent = job.label + (wordsOf(job) ? " · " + wordsOf(job) : "");
   const stage = $("stage"); stage.innerHTML = ""; stage.classList.remove("zoomed");
   stage.onpointerdown = stage.onpointermove = stage.onpointerup = stage.onpointercancel = stage.onwheel = null;
   const done = job.state === "done";
   for (const b of $("vBar").children) b.style.visibility = done || b.id === "vDelete" || b.id === "vAgain" ? "" : "hidden";
   $("vBar").scrollLeft = 0;
-  show("vAgain", job.action === "generate" || S.actions.some((x) => x.id === job.action));
-  if (job.video) $("vMore").style.visibility = "hidden";        // a clip is no picture to edit on
+  show("vAgain", job.action === "generate" || !!job.music || S.actions.some((x) => x.id === job.action));
+  show("vSing", done && !!job.music && !!job.music.lyrics && S.actions.some((x) => x.id === "sing" && x.available !== false));
+  if (job.video || job.music) $("vMore").style.visibility = "hidden";        // a clip is no picture to edit on
   // Fehler suchen: for every picture a model made or changed — not a clip, not a check, not one cut out
-  const checkable = done && !job.video && !job.png && job.action !== "check";
+  const checkable = done && !job.video && !job.music && !job.png && job.action !== "check";
   const checked = done && job.action === "check";
   show("vCheck", checkable); show("vSave", !checked); show("vRepair", checked && job.artifacts && job.artifacts.length > 0);
   $("viewer").classList.toggle("checking", checked); show("vFound", checked);
@@ -1929,6 +2132,7 @@ function openViewer(id) {
     $("vKeep").textContent = t("Behalten");
   }
   if (checked) showChecked(job);
+  else if (done && job.music) showMusic(job);
   else if (done && job.video) showVideo(job);
   else if (done && job.action === "generate") showSingle(job);
   else if (done) showCompare(job);
@@ -1951,6 +2155,7 @@ function openViewer(id) {
 function info(job) {
   const parts = [];
   if (job.result_size) parts.push(job.result_size[0] + " × " + job.result_size[1]);
+  if (job.music) return [clock(job.seconds), job.model_label, job.music.bpm && job.music.bpm + " BPM", elapsed(job)].filter(Boolean).join(" · ");
   if (job.video) parts.push(job.seconds + " s");
   if (job.model_label) parts.push(job.model_label);
   if (job.video || (!job.model_label && job.action !== "generate")) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
@@ -2199,7 +2404,7 @@ async function save() {
   const url = `${API}/jobs/${job.id}/result`;
   try {
     const r = await fetch(url); const blob = await r.blob();
-    const ext = blob.type === "image/png" ? "png" : blob.type === "video/mp4" ? "mp4" : "jpg";
+    const ext = blob.type === "image/png" ? "png" : blob.type === "video/mp4" ? "mp4" : blob.type === "audio/mpeg" ? "mp3" : "jpg";
     const file = new File([blob], `${job.label.toLowerCase()}-${job.id}.${ext}`, { type: blob.type });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: job.label });
@@ -2229,7 +2434,16 @@ async function runAgain() {
     return r.blob();
   };
   try {
-    if (job.action === "generate") {
+    if (job.music) {
+      const M = S.music, m = job.music;
+      M.kind = m.kind; M.seconds = job.seconds; M.count = job.variants || 1;
+      if (m.lyrics !== undefined) { M.style = m.style || ""; M.voice = m.voice; M.language = m.language; }
+      else { M.instrumentalStyle = m.style || (m.category === "music" ? "" : M.instrumentalStyle); M.category = m.category; }
+      $("musicText").value = job.text || "";
+      if (m.lyrics !== undefined) { $("musicLyrics").value = m.lyrics; E.before.music = null; }
+      $("musicBpm").value = m.bpm || ""; $("musicKey").value = m.key || ""; $("musicMore").open = !!(m.bpm || m.key);
+      setMode("music"); renderMusic();
+    } else if (job.action === "generate") {
       setMode("generate");
       $("genText").value = job.text || ""; E.before.generate = null;
       if (S.genModels.some((m) => m.id === job.choice)) { S.genModel = job.choice; store("genModel", job.choice); }
@@ -2264,10 +2478,10 @@ async function runAgain() {
         $("songBtn").textContent = t("Neues Lied machen");
       }
     }
-    setUnc(!!job.uncensored);
+    if (!job.music) setUnc(!!job.uncensored);
     updateSave(); closeViewer();
     // to the filled-in settings, below the actions
-    const at = job.action === "generate" ? $("genCard") : document.querySelector("#editAction .options");
+    const at = job.music ? $("musicCard") : job.action === "generate" ? $("genCard") : document.querySelector("#editAction .options");
     window.scrollTo({ top: at.getBoundingClientRect().top + window.scrollY - 70, behavior: "smooth" });
     toast(t("Wie gelaufen – anpassen oder gleich los, mit neuem Seed."));
   } catch (e) { toast(e.message); }
@@ -2395,7 +2609,8 @@ function renderArchive() {
       grid = document.createElement("div"); grid.className = "grid"; body.append(h, grid);
     }
     const c = document.createElement("button"); c.type = "button"; c.className = "cell" + (j.state === "failed" ? " failed" : "");
-    if (j.state === "done" || (j.action !== "generate" && !(j.after && j.state === "queued"))) {
+    if (j.music) { const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = "♪"; c.appendChild(ph); }
+    else if (j.state === "done" || (j.action !== "generate" && !(j.after && j.state === "queued"))) {
       const img = document.createElement("img"); img.loading = "lazy"; img.alt = "";
       img.src = `${API}/jobs/${j.id}/${j.state === "done" ? "result" : "input"}?thumb=1`; c.appendChild(img);
     } else { const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = j.video ? "▶" : "✦"; c.appendChild(ph); }
@@ -2403,7 +2618,7 @@ function renderArchive() {
     if (mark.trim()) { const k = document.createElement("span"); k.className = "mark"; k.textContent = mark.trim(); c.appendChild(k); }
     const cap = document.createElement("span"); cap.className = "cap";
     cap.textContent = j.label + " · " + new Date(j.created * 1000).toLocaleDateString(locale, { day: "2-digit", month: "2-digit" });
-    c.title = j.text || j.label; c.appendChild(cap);
+    c.title = wordsOf(j) || j.label; c.appendChild(cap);
     c.onclick = () => openViewer(j.id);
     grid.appendChild(c);
   }
@@ -2554,6 +2769,10 @@ $("speakOpen").onclick = toggleSpeak;
 $("cloneOpen").onclick = cloneOpen;
 $("speakBtn").onclick = speakText;
 $("songBtn").onclick = makeSong;
+$("vSing").onclick = singIt;
+for (const b of $("musicCount").children) b.onclick = () => { S.music.count = Number(b.dataset.n); renderMusic(); };
+$("musicLyrics").addEventListener("input", () => { E.before.music = null; updateSave(); });
+$("musicLyrics").addEventListener("focus", () => warmExpander("music"));
 for (const b of document.querySelectorAll("[data-tpl]")) b.onclick = () => openTemplates(b.dataset.tpl);
 $("tplClose").onclick = closeTemplates; $("tplBg").onclick = closeTemplates;
 $("tplSearch").oninput = renderTemplates;
@@ -2682,6 +2901,7 @@ window.addEventListener("hashchange", openFromHash);
 
 translatePage();
 $("helpBtn").href = "/darkroom/help?lang=" + LANG; $("genHelp").href = "/darkroom/help?lang=" + LANG + "#create";
+$("musicHelp").href = "/darkroom/help?lang=" + LANG + "#music";
 $("langBtn").onclick = () => { store("lang", LANG === "en" ? "de" : "en"); location.reload(); };
 S.quality = recall("quality") === "best" ? "best" : "fast";
 S.editModel = recall("editModel") || S.editModel;
@@ -2690,7 +2910,7 @@ S.aspect = recall("aspect") || S.aspect;
 S.genQuality = recall("genQuality") === "best" ? "best" : "fast";
 S.style = recall("style") || S.style;
 $("unc").checked = S.unc = recall("unc") === "1";
-setMode(recall("mode") === "generate" ? "generate" : "edit");
+setMode(["generate", "music"].includes(recall("mode")) ? recall("mode") : "edit");
 loadActions();
 tick().then(openFromHash);
 initPush();

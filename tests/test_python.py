@@ -1667,6 +1667,58 @@ class Darkroom(unittest.TestCase):
         self.assertEqual(post.call_args.kwargs["json"]["lyrics"], "[Chorus]\nla la")   # marked: as it is
         self.assertIs(post.call_args.kwargs["json"]["plan"], False)    # 20 s: the plan left the singing out
 
+    def test_music_is_a_job_of_its_own(self):
+        from unittest import mock
+        r = self.post(action="music", model="song", style="rock", voice="mann", language="en", seconds="120",
+                      lyrics="Hello\r\nworld", bpm="999", key="A minor", n="2")
+        self.assertEqual(r.status_code, 200, r.get_json())
+        jobs = r.get_json()
+        self.assertEqual([(j["variant"], j["variants"]) for j in jobs], [(1, 2), (2, 2)])
+        jid = jobs[0]["id"]
+        reply = mock.Mock(status_code=200, content=b"ID3mp3", headers={"X-Seed": "7"})
+        with mock.patch.object(darkroom.requests, "post", return_value=reply) as post:
+            darkroom.run_job(jid)
+        self.assertEqual(post.call_args.args[0], "http://api/v1/audio/music")
+        self.assertEqual(post.call_args.kwargs["json"],
+                         {"model": "ace-step-15-xl-turbo", "prompt": "energetic rock, electric guitars, drums, male vocals",
+                          "duration": 120, "lyrics": "[Verse]\nHello\nworld", "language": "en", "plan": True,
+                          "bpm": 220, "key": "A minor"})
+        self.assertEqual((darkroom.read_job(jid)["state"], darkroom.read_job(jid)["seed"]), ("done", "7"))
+        client = darkroom.app.test_client()
+        r = client.get(f"/darkroom/api/jobs/{jid}/result?download=1")
+        self.assertEqual((r.status_code, r.mimetype, r.data), (200, "audio/mpeg", b"ID3mp3"))
+        self.assertIn(".mp3", r.headers["Content-Disposition"])
+        for which in ("result?thumb=1", "input", "poster"):
+            self.assertEqual(client.get(f"/darkroom/api/jobs/{jid}/{which}").status_code, 404, which)
+        ids = lambda kind: {j["id"] for j in client.get(f"/darkroom/api/archive?kind={kind}&q=world").get_json()["items"]}
+        self.assertIn(jid, ids("music"))                                   # found by its lyrics
+        self.assertNotIn(jid, ids("image") | ids("video"))
+        self.assertEqual(self.post(action="check", **{"from": jid}).status_code, 400)     # no picture
+
+    def test_an_instrumental_has_no_lyrics_and_is_not_written_out(self):
+        from unittest import mock
+        jid = self.post(action="music", model="instrumental", category="sfx", seconds="10", text="Regen",
+                        style="film").get_json()[0]["id"]
+        reply = mock.Mock(status_code=200, content=b"mp3", headers={})
+        with mock.patch.object(darkroom.requests, "post", return_value=reply) as post, \
+                mock.patch.object(darkroom, "in_english", return_value="rain"):
+            darkroom.run_job(jid)
+        self.assertEqual(post.call_args.kwargs["json"],                    # a sound has no style
+                         {"model": "stable-audio-3-medium", "prompt": "rain", "duration": 10, "reprompt": False})
+
+    def test_music_refuses_what_it_cannot_make(self):
+        for form in ({"model": "song", "style": "pop"}, {"model": "song", "lyrics": "la"}, {"model": "nope"},
+                     {"model": "instrumental"}, {"model": "instrumental", "category": "sfx", "style": "film"},
+                     {"model": "instrumental", "style": "film", "seconds": "61"},
+                     {"model": "song", "style": "pop", "lyrics": "x" * 4001}):
+            self.assertEqual(self.post(action="music", **form).status_code, 400, form)
+
+    def test_lyrics_are_cut_to_what_the_song_has_room_for(self):
+        self.assertEqual(darkroom.clip_lines("[Verse]\na\nb\n\n[Chorus]\nc\nd", 2), "[Verse]\na\nb")
+        self.assertEqual(darkroom.clip_lines("[Verse]\na\nb", 5), "[Verse]\na\nb")
+        self.assertEqual(darkroom.clip_lines("[Verse]\na\nb\n\n[Chorus]\nc\nd", 3), "[Verse]\na\nb")   # not a chorus of one line
+        self.assertEqual(darkroom.clip_lines("a\n[Chorus]\nc", 5), "a\n[Chorus]\nc")                 # nothing cut
+
     def clip(self, **form):
         """A video job run against a mocked image API: (path, form, files, job)."""
         from unittest import mock
@@ -2295,6 +2347,10 @@ class ImageApi(unittest.TestCase):
         self.assertEqual(next(n for n in y.values() if n["class_type"] == "YuE2GenerateMusic")["inputs"]["max_duration"], 30)
         a = json.loads(known["stable-audio-3-medium"].read_text())
         images.set_music(a, "a dusty drum loop", None, 10.7)
+        rewrites = [n for n in a.values() if "Reprompt" in n.get("_meta", {}).get("title", "")]
+        self.assertEqual([n["inputs"]["value"] for n in rewrites], [True])
+        images.set_music(a, "a dusty drum loop", None, 10.7, reprompt=False)
+        self.assertEqual([n["inputs"]["value"] for n in rewrites], [False])
         self.assertIn(10.7, [n["inputs"].get("value") for n in a.values() if n["class_type"] == "PrimitiveFloat"])
         with self.assertRaises(images.Refused):                      # it does not sing
             images.set_music(json.loads(known["stable-audio-3-medium"].read_text()), "x", "[Verse] words", 30)

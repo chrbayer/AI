@@ -24,6 +24,10 @@ expand_red_long-9a1abb88efd7.jpg
 expand_red_short-39b9b87d9189.jpg
 expand_result-9ef44024bc8b.jpg
 expand_room-121c0645d973.jpg
+music_film-fb1577766ba4.mp3
+music_rain-af122b111863.mp3
+music_song-234d969ec006.mp3
+music_song2-f01f70e8f5cb.mp3
 paint_input-e3a6d72fd3c2.jpg
 paint_result-25975f9d5f60.jpg
 pose_input-6a1713f7ee11.jpg

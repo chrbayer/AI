@@ -1855,7 +1855,11 @@ llmctl update comfy --master          # master instead of the releases (download
   Stable Audio refuses lyrics); `duration` 5–300 s (60 by default); for
   ACE-Step also `bpm`, `key` ("C major"), `language` ("de") and `plan`
   (false: without the language model that plans the song first — short
-  songs then keep their singing). Results go
+  songs then keep their singing); for Stable Audio `reprompt` (false: the
+  description as it is, not written out by Qwen3.5 first — which fails in
+  ComfyUI from 0.48 on with `--disable-async-offload`, "Writable weights
+  require prefetch",
+  [ComfyUI#18414](https://github.com/Comfy-Org/ComfyUI/issues/18414)). Results go
   to ComfyUI's temp, not `output/`. Measured: 30 s of German song from ACE
   XL in 19 s, a 10.7 s loop from Stable Audio in 10 s.
 
@@ -2430,7 +2434,7 @@ ComfyUI's workflows are not made for a phone. `/darkroom` is a page that is:
 pick a photo from the gallery or take one, tap what should happen, look at
 the result with a before/after slider, and save it to the phone's photos
 through its share sheet — or switch to *Create* and make a picture from a
-prompt. *Animate* turns a photo into a short clip with sound, *Make it talk*
+prompt, or to *Music* and make a song or an instrumental. *Animate* turns a photo into a short clip with sound, *Make it talk*
 makes it speak a voice recorded on the phone or a text typed in, *Make it
 sing* sing a song made from lyrics typed in. The actions come in four
 groups: Enhance, Change, Reimagine, Video. Big buttons, one column, dark
@@ -2516,6 +2520,29 @@ animates it — 133 s for 5 s fast. LTX from text alone drifts with a short
 prompt: of three seeds for "a tram in a rainy street", two made a film still
 of a man's face; the template's prompt enhancement (Gemma-4 E2B) answered
 with an essay on the instructions instead of a caption.
+
+*Music* (*Musik*) makes pieces of 10 s to 4 min, no photo needed, through the
+image API's `/v1/audio/music`. Each is a job like a picture's: history,
+favourites, notification, *Again*, an archive filter of its own, saved or
+shared as an MP3; up to three variants at once.
+
+| What | Model | Measured here |
+|---|---|---|
+| Song (Lied) — style, voice, language, lyrics; tempo and key under *More* | ACE-Step 1.5 XL Turbo | 10 s for 20 s, 38 s for 2 min, 69 s for 4 min |
+| Song, another make (Lied, andere Machart) — non-commercial only | YuE2 | 26 s for 20 s, 55 s for 1 min, 191 s for 3 min |
+| Instrumental — a piece of music, a single instrument or a sound | Stable Audio 3 Medium | 29 s for 4 min, with loading |
+
+A style is a chip, more goes into the description, which Gemma (the ✨ model)
+puts into English for the models; tapping the chosen style again leaves it
+out. *✨ Write lyrics* writes them from a few words, as many lines as the song
+has room for (4 for 20 s, 15 for 1 min, 60 for 4 min), and cuts what the
+language model writes beyond a quarter more: asked for "about 4 lines" it
+wrote 18. At 4 min both song models sang every line of a German text of 53
+(by speech recognition); YuE2 ends where the lyrics do, after 182 s there. Of
+12 songs of 20 s, made without ACE-Step's planning, one had no singing (3 of
+8 with it): the page suggests a second variant.
+*Photo sings it* (*Foto singt es*) in a song's viewer hands it to *Make it
+sing*, lyrics and all; that takes its first 60 s.
 
 *Animate* goes through the image API's `/v1/video/clips`. Without a text the
 clip gets a prompt of gentle, natural movement with a still camera; what

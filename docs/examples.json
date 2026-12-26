@@ -549,11 +549,11 @@
       "help": true,
       "title": "Darkroom: photos from the phone",
       "summary": "Every action of the phone page, with an example and tips — German and English",
-      "intro": "`llmctl darkroom` is a page for the phone in front of ComfyUI: pick or take a photo, tap what should happen, compare before and after, save it to the phone — or make a picture from words. Every example here ran through the page; the times are this machine's (Strix Halo), the first job after a pause takes longer while the model loads. The page speaks German and English.",
+      "intro": "`llmctl darkroom` is a page for the phone in front of ComfyUI: pick or take a photo, tap what should happen, compare before and after, save it to the phone — or make a picture or music from words. Every example here ran through the page; the times are this machine's (Strix Halo), the first job after a pause takes longer while the model loads. The page speaks German and English.",
       "de": {
         "title": "Darkroom: Fotos vom Handy",
         "summary": "Jede Aktion der Handy-Seite, mit Beispiel und Tipps",
-        "intro": "`llmctl darkroom` ist eine Seite fürs Handy vor ComfyUI: Foto wählen oder aufnehmen, antippen, was passieren soll, vorher und nachher vergleichen, aufs Handy sichern — oder ein Bild aus Worten machen. Jedes Beispiel hier lief über die Seite; die Zeiten sind die dieses Rechners (Strix Halo), der erste Auftrag nach einer Pause dauert länger, weil das Modell lädt. Die Seite spricht Deutsch und Englisch."
+        "intro": "`llmctl darkroom` ist eine Seite fürs Handy vor ComfyUI: Foto wählen oder aufnehmen, antippen, was passieren soll, vorher und nachher vergleichen, aufs Handy sichern — oder ein Bild oder Musik aus Worten machen. Jedes Beispiel hier lief über die Seite; die Zeiten sind die dieses Rechners (Strix Halo), der erste Auftrag nach einer Pause dauert länger, weil das Modell lädt. Die Seite spricht Deutsch und Englisch."
       },
       "examples": [
         {
@@ -1133,6 +1133,42 @@
               "file": "bench:darkroom/create_result.jpg",
               "caption": "Qwen-Image 2.1",
               "caption_de": "Qwen-Image 2.1",
+              "public": true
+            }
+          ]
+        },
+        {
+          "id": "music",
+          "title": "Music",
+          "public": true,
+          "text": "Songs and instrumentals of 10 s to 4 min, no photo needed. **Song** (ACE-Step): style, voice, language and lyrics, 1 min in about 20 s. **Song, another make** (YuE2): another sound from the same lyrics, 1 min in about 55 s, for non-commercial use only; it ends where the lyrics end. **Instrumental** (Stable Audio 3): a piece of music, a single instrument or a sound.\n\n- *✨ Write lyrics* writes them from a few words, to fit the length. Writing your own: about 2 lines for 10 s, 15 for a minute; `[Verse]` and `[Chorus]` on lines of their own.\n- What the style does not say goes into the description: \"slow and dreamy, with acoustic guitar\". Tapping the chosen style again leaves it out.\n- Two or three variants are worth it: every one sounds different.\n- *Photo sings it* in a finished song takes its first 60 s to *Make it sing*.",
+          "de": {
+            "title": "Musik",
+            "text": "Lieder und Instrumentalstücke von 10 s bis 4 min, ohne Foto. **Lied** (ACE-Step): Stil, Stimme, Sprache und Liedtext, 1 min in etwa 20 s. **Lied, andere Machart** (YuE2): ein anderer Klang aus demselben Text, 1 min in etwa 55 s, nur nichtkommerziell; es endet, wo der Text endet. **Instrumental** (Stable Audio 3): ein Musikstück, ein einzelnes Instrument oder ein Geräusch.\n\n- *✨ Text schreiben* dichtet aus ein paar Stichworten, passend zur Länge. Selbst geschrieben: etwa 2 Zeilen für 10 s, 15 für eine Minute; `[Verse]` und `[Chorus]` in eigenen Zeilen.\n- Was der Stil nicht sagt, kommt in die Beschreibung: „langsam und verträumt, mit Akustikgitarre“. Den gewählten Stil noch einmal antippen lässt ihn weg.\n- Zwei oder drei Varianten lohnen sich: jede klingt anders.\n- *Foto singt es* in einem fertigen Lied bringt seine ersten 60 s zu *Singen lassen*."
+          },
+          "media": [
+            {
+              "file": "bench:darkroom/music_song.mp3",
+              "caption": "Song: German schlager, 1 min",
+              "caption_de": "Lied: Schlager, 1 min",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/music_song2.mp3",
+              "caption": "Song, another make: English folk, 1 min",
+              "caption_de": "Lied, andere Machart: englischer Folk, 1 min",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/music_film.mp3",
+              "caption": "Instrumental: film music, 30 s",
+              "caption_de": "Instrumental: Filmmusik, 30 s",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/music_rain.mp3",
+              "caption": "Sound: rain on a tent roof, 10 s",
+              "caption_de": "Geräusch: Regen auf einem Zeltdach, 10 s",
               "public": true
             }
           ]
