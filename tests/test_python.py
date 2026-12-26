@@ -1999,6 +1999,7 @@ class Darkroom(unittest.TestCase):
         for bad in ({"video": "20260101-000000-bbbbbb"}, {"music": "20260101-000000-aaaaaa"}, {"mix": "x"}, {"video": "../x"}):
             self.assertEqual(ask(**bad).status_code, 400, bad)
 
+    @unittest.skipIf(shutil.which("ffmpeg") is None, "needs ffmpeg")
     def test_clips_go_on_are_joined_and_come_from_outside(self):
         import subprocess
         from unittest import mock
