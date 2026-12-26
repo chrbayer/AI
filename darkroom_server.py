@@ -34,6 +34,7 @@ import json
 import math
 import os
 import queue
+import random
 import re
 import shutil
 import subprocess
@@ -1526,10 +1527,24 @@ EXPAND_TASKS = {
     "colorize": "A black-and-white photo is coloured in. Name the main things in it with the colour each should "
                 "get, as a comma-separated list ('blue sky, green trees, red wool coat'); keep every colour the "
                 "wish names, choose natural ones for the rest. Only the list, at most 30 words.",
+    # Kept to the manner: what else is named gets painted in, people above all.
+    "art": "The photo is turned into {style}. Describe only how it is made, in that technique: line or brushwork, "
+           "light, shades, surface, how the background is treated. The motif, its people and things stay as they "
+           "are: do not list them and add none, unless the wish asks for it. At most 40 words.",
 }
 # Those that ✨ fills with no wish at all (from the photo), and those whose text
 # the model reads only in English.
-EXPAND_EMPTY = {"talk", "sing", "colorize"}
+EXPAND_EMPTY = {"talk", "sing", "colorize", "animate", "restyle", "expand", "pose", "art"}
+# Drawn by lot: left to choose, the model made it a lion, or always the last example named.
+POSE_ROLES = ("a dancer on a stage", "a knight", "an astronaut", "a gardener", "a sailor", "a chef", "a diver",
+              "a circus artist", "a mountaineer", "a detective of the 1920s", "a conductor", "a pirate")
+# What to choose without a wish, where "what fits the photo" would leave it as it is.
+EXPAND_NO_WISH = {
+    "restyle": "There is no wish: choose one appealing new style or use for this place, clearly different from now.",
+    "pose": "There is no wish: make it {role}, a human being, in a scene of their own that the pose suits.",
+    "expand": "There is no wish: continue only what the photo shows at its edges; no new people or eye-catchers.",
+    "animate": "There is no wish: choose one or two small, natural movements of what the photo shows.",
+}
 # Asked for in the task only, the Audio line came in German, as the system said.
 EXPAND_SYSTEM_MORE = {"animate": " Exception: the last line, which begins with 'Audio:', is always in English."}
 EXPAND_LANG = {"colorize": "English"}
@@ -1861,8 +1876,12 @@ def expand_text():
             content = [{"type": "text", "text": f"The wish: {text}" if text else none}]
         else:
             system = EXPAND_SYSTEM.format(lang=EXPAND_LANG.get(action, language)) + EXPAND_SYSTEM_MORE.get(action, "")
-            wish = f"The wish: {text}" if text else "There is no wish: choose what fits the photo."
-            content = [{"type": "text", "text": f"{EXPAND_TASKS[action]}\n{wish}"}]
+            wish = f"The wish: {text}" if text else EXPAND_NO_WISH.get(
+                action, "There is no wish: choose what fits the photo.").format(role=random.choice(POSE_ROLES))
+            task = EXPAND_TASKS[action]
+            if action == "art":
+                task = task.format(style=STYLES.get(f.get("style"), next(iter(STYLES.values())))[1])
+            content = [{"type": "text", "text": f"{task}\n{wish}"}]
         if data:
             mask = request.files["mask"].read() if "mask" in request.files else None
             try:
@@ -1875,7 +1894,7 @@ def expand_text():
         r = requests.post(f"{expander_url()}/v1/chat/completions", timeout=120, json={
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
             "max_tokens": 2000 if music else 800 if lyrics else 120 if speech else 260,
-            "temperature": 0.8 if lyrics or speech else 0.3})
+            "temperature": 0.8 if lyrics or speech or (not text and action == "restyle") else 0.3})
         _expand["used"] = time.time()
         out = r.json()["choices"][0]["message"]["content"].strip().strip('"„“”').strip()
         if not out:

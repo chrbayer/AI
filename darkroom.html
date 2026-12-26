@@ -158,6 +158,7 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
 .labelrow .links .link + .link { margin-left: 10px; }
 .textactions { display: flex; gap: 16px; }
 .textactions .link { padding: 6px 0 2px; }
+.link.idle { color: var(--muted); opacity: .7; }
 /* full-screen layers: viewer and painter */
 .frame .unmute { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2;
                  background: rgba(0,0,0,.6); color: #fff; border-color: rgba(255,255,255,.5); font-size: 17px; }
@@ -785,6 +786,8 @@ const EN = {
   "✨ Ausbauen": "✨ Expand", "✨ Text schreiben": "✨ Write lyrics", "Liedtext geschrieben – lesen, anpassen, dann Lied machen": "Lyrics written – read, adjust, then make the song", "✨ Text vorschlagen": "✨ Suggest words", "Text vorgeschlagen – lesen, anpassen, dann Sprechen": "Words suggested – read, adjust, then Speak", "Jetzt ausbauen": "Expand it now",
   "Das Sprachmodell startet – beim ersten Mal etwa 15 Sekunden …": "The language model is starting – about 15 seconds the first time …",
   "Formuliert aus …": "Spelling it out …",
+  "Erst ein paar Wörter schreiben": "Write a few words first",
+  "Erst ein Foto wählen oder ein paar Wörter schreiben": "Choose a photo or write a few words first",
   "Ausgebaut – lesen, anpassen, dann los": "Expanded – read it, change it, then go",
   "{n} von {m}": "{n} of {m}", "Die geteilten Fotos sind nicht mehr da.": "The shared photos are gone.", "Wartet auf den Schritt davor.": "Waits for the step before.", "Schritt {n} von {m}": "Step {n} of {m}", "Schritt {n}/{m}": "step {n}/{m}", "{n} Fotos": "{n} photos",
   "{n} Fotos – die Aktion läuft für jedes": "{n} photos – the action runs for each",
@@ -1668,15 +1671,15 @@ function updateSave() {
   const [below, hint] = (a && a.short_hint) || [0, ""];
   $("textHintText").textContent = hint;
   show("textHint", words > 0 && words < below);
-  // Ausbauen: for the actions whose text describes the picture, once there is a text
-  // (talk, sing and colorize: also from the photo alone)
-  show("expandEdit", !!(a && a.expand) && (words > 0 || !!a.expand_empty) && !E.busy);
-  show("expandGen", S.expand && !!$("genText").value.trim() && !E.busy);
+  // Ausbauen: for the actions whose text describes the picture; grey while it has
+  // nothing to go on, and a tap says what is missing
+  show("expandEdit", !!(a && a.expand) && !E.busy); show("expandGen", S.expand && !E.busy);
   show("undoEdit", E.before.edit != null); show("undoGen", E.before.generate != null);
   show("expandLyrics", S.expand && !E.busy); show("undoLyrics", E.before.lyrics != null);
   show("expandMusic", S.expand && !E.busy); show("undoMusic", E.before.music != null);
-  // from a few words, or from the chosen style alone
-  show("expandMusicText", S.expand && (!!$("musicText").value.trim() || !!musicStyle()) && !E.busy);
+  show("expandMusicText", S.expand && !E.busy);
+  for (const [id, from] of [["expandEdit", "edit"], ["expandGen", "generate"], ["expandMusicText", "musictext"]])
+    $(id).classList.toggle("idle", !!expandLacks(from));
   show("undoMusicText", E.before.musictext != null);
   show("expandSpeech", S.expand && !E.busy); show("undoSpeech", E.before.speech != null);
 }
@@ -1689,11 +1692,20 @@ function updateSave() {
 // for Musik from a few words, without a photo.
 const E = { busy: false, before: { edit: null, generate: null, lyrics: null } };
 const expandField = (from) => $({ generate: "genText", lyrics: "lyrics", music: "musicLyrics", musictext: "musicText", speech: "speakText" }[from] || "text");
+// What it needs first, or "": some take the photo alone, Musik the chosen style.
+function expandLacks(from) {
+  if (["lyrics", "music", "speech"].includes(from) || expandField(from).value.trim()) return "";
+  if (from === "musictext" && musicStyle()) return "";
+  const act = from === "edit" && S.actions.find((x) => x.id === S.action);
+  if (!act || !act.expand_empty) return t("Erst ein paar Wörter schreiben");
+  return S.source ? "" : t("Erst ein Foto wählen oder ein paar Wörter schreiben");
+}
 async function expandText(from) {
   const field = expandField(from), music = from === "music", describe = from === "musictext", lyrics = from === "lyrics", speech = from === "speech";
   const text = field.value.trim();
-  const act = S.actions.find((x) => x.id === S.action);
-  if ((!text && !lyrics && !music && !speech && !(describe && musicStyle()) && !(from === "edit" && act && act.expand_empty)) || E.busy) return;
+  if (E.busy) return;
+  const lacks = expandLacks(from);
+  if (lacks) { toast(lacks); field.focus(); return; }
   const fd = new FormData();
   fd.append("action", from === "generate" ? "generate" : lyrics || music || describe || speech ? from : S.action); fd.append("text", text);
   if (lyrics) { fd.append("style", S.songStyle); fd.append("seconds", S.songSeconds); }
@@ -1703,6 +1715,7 @@ async function expandText(from) {
     fd.append("style", musicStyle()); fd.append("voice", S.music.voice);
   }
   if (from !== "generate" && !music && !describe && S.source) appendPicture(fd, S.source, "image", "from");
+  if (from === "edit" && S.action === "art") fd.append("style", S.style);
   if (from === "edit" && S.mask) fd.append("mask", S.mask.blob, "mask.png");
   E.busy = true; updateSave();
   // Starting only when it does not run yet: describing the photo takes some seconds too.

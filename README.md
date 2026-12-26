@@ -2785,7 +2785,11 @@ mountains in the window, "rot" on a marked shirt made it white. *✨ Expand*
 (*✨ Ausbauen*) under the text field sends the photo, the marked spot (drawn in
 red) and the words to a language model that writes the wish out in full, in
 the page's language, into the text field: read it, change it, then go; *Undo*
-brings the short text back. "rot" became "Ein rotes T-Shirt aus leichter
+brings the short text back. The button stands there from the start: with the
+field empty *Animate*, *Redesign*, *Expand*, *Copy pose*, *As artwork*,
+*Colorize*, *Make it talk* and *Make it sing* get a suggestion made from the
+photo; elsewhere it is grey and says what it needs. *Erase* and *Cut out* have
+none, they only name a thing. "rot" became "Ein rotes T-Shirt aus leichter
 Baumwolle, das den Oberkörper des Mannes vollständig bedeckt" and the shirt red,
 the cabin got old-wood walls, floor boards and a sheepskin, "Hawaii" a Hawaiian
 shirt. Tried on six wishes: Gemma-4 26B-A4B (`gemma-moe`) got them right, up in

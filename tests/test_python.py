@@ -991,13 +991,18 @@ class Darkroom(unittest.TestCase):
             return mock.Mock(json=lambda: {"choices": [{"message": {"content": "blue sky, red coat"}}]})
         photo = lambda: (io.BytesIO(self.jpeg(64, 48)), "a.jpg")    # noqa: E731
         with mock.patch.object(darkroom, "ensure_expander"), mock.patch.object(darkroom.requests, "post", side_effect=post):
-            for action in ("talk", "sing", "colorize"):
+            for action in ("animate", "restyle", "expand", "pose", "talk", "sing", "colorize"):
                 r = client.post("/darkroom/api/expand", data={"action": action, "text": "", "image": photo()},
                                 content_type="multipart/form-data")
                 self.assertEqual(r.status_code, 200, action)
                 self.assertIn("There is no wish", sent[-1]["messages"][1]["content"][1]["text"])
             self.assertIn("Write in English", sent[-1]["messages"][0]["content"])     # colorize reads English only
-            self.assertIn("Write in German", sent[0]["messages"][0]["content"])       # talk: the page's language
+            self.assertIn("Write in German", sent[0]["messages"][0]["content"])       # the page's language
+            self.assertIn("clearly different from now", sent[1]["messages"][1]["content"][1]["text"])
+            r = client.post("/darkroom/api/expand", data={"action": "art", "style": "pencil", "text": "", "image": photo()},
+                            content_type="multipart/form-data")
+            self.assertEqual(r.status_code, 200)
+            self.assertIn("turned into a detailed pencil drawing", sent[-1]["messages"][1]["content"][1]["text"])
             r = client.post("/darkroom/api/expand", data={"action": "edit", "text": "", "image": photo()},
                             content_type="multipart/form-data")
             self.assertEqual(r.status_code, 400)                                       # edit still wants words
