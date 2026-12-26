@@ -2077,6 +2077,39 @@ class Darkroom(unittest.TestCase):
         self.assertEqual(len(darkroom.all_jobs()), before)                 # and nothing left behind
         self.assertEqual(client.get(f"/darkroom/api/jobs/{m['id']}/last").status_code, 404)
 
+    def test_a_picture_is_made_after_a_reference(self):
+        from unittest import mock
+        from PIL import Image
+        sent = {}
+
+        class Answer:
+            status_code = 200
+
+            @staticmethod
+            def json():
+                buf = io.BytesIO(); Image.new("RGB", (32, 16)).save(buf, "PNG")
+                return {"data": [{"b64_json": base64.b64encode(buf.getvalue()).decode()}], "seed": 5}
+
+        def post(url, **kw):
+            sent.update(kw, url=url)
+            return Answer
+        jobs = self.post(action="generate", ref="person", image=self.jpeg(1600, 1200), text="am Strand", aspect="16:9", n="2").get_json()
+        self.assertEqual(len(jobs), 2)
+        self.assertEqual((jobs[0]["ref"], jobs[0]["model"], jobs[0]["usual"] > 0), ("person", next(iter(darkroom.REF_MODELS)), True))
+        self.assertLess(jobs[0]["input_size"][0], 1200)
+        with mock.patch.object(darkroom.requests, "post", post):
+            darkroom.run_job(jobs[0]["id"])
+        self.assertTrue(sent["url"].endswith("/v1/images/edits"))
+        self.assertEqual((sent["data"]["size"], len(sent["files"])), (darkroom.ASPECTS["16:9"], 1))
+        self.assertTrue(sent["data"]["prompt"].startswith("Create a new photo of the person") and sent["data"]["prompt"].endswith("am Strand"))
+        self.assertEqual(darkroom.read_job(jobs[0]["id"])["state"], "done")
+        after = self.post(action="generate", ref="style", **{"from": jobs[0]["id"]}, text="ein Fuchs").get_json()[0]
+        self.assertEqual((after["parent"], after["ref"]), (jobs[0]["id"], "style"))
+        for bad in ({"ref": "person"}, {"ref": "x", "image": self.jpeg(20, 20)}, {"ref": "style", "image": self.jpeg(20, 20), "model": "z-image-turbo"}):
+            self.assertEqual(self.post(action="generate", text="x", **bad).status_code, 400, bad)
+        plain = self.post(action="generate", text="ein Fuchs").get_json()[0]
+        self.assertNotIn("ref", plain)
+
     def test_the_sliders_set_light_and_colour_without_a_model(self):
         from unittest import mock
         from PIL import Image
@@ -2126,6 +2159,7 @@ class Darkroom(unittest.TestCase):
             chapters = set(re.findall(r'id="([^"]+)"', manual))
             self.assertEqual(set(darkroom.ACTIONS) - chapters, set(), lang)
             self.assertEqual(set(re.findall(r'LANG \+ "#([a-z][\w-]*)"', page)) - chapters, set(), lang)
+            self.assertIn("reference", chapters)
         words = re.sub(r"<[^>]+>", "", (ROOT / "docs" / "help" / "darkroom.de.html").read_text())
         buttons = re.findall(r'<button[^>]*id="(?:v|sel|t|arch|trash)[A-Z]\w*"[^>]*>(?:<svg.*?</svg>)?([^<]+)</button>', page)
         self.assertGreater(len(buttons), 15)
@@ -2992,6 +3026,19 @@ class ImageApi(unittest.TestCase):
                 self.assertIn("1008", text)           # rounded to 16
                 self.assertIn("608", text)
                 self.assertIn(": 1234", text)
+
+    def test_an_edit_is_made_in_the_size_asked_for(self):
+        for path in sorted(p for p in API.glob("*Edit*.json")):
+            with self.subTest(workflow=path.name):
+                g = json.loads(path.read_text())
+                switches = [n for n in g.values() if n["class_type"] == "ComfySwitchNode"
+                            and g[n["inputs"]["on_true"][0]]["class_type"] in images.LATENT_SIZE]
+                images.set_size(g, None)                       # as the picture
+                self.assertFalse(any(n["inputs"]["switch"] for n in switches))
+                images.set_size(g, "1152x864")
+                self.assertTrue(all(n["inputs"]["switch"] for n in switches))
+                self.assertIn((1152, 864), [(n["inputs"].get("width"), n["inputs"].get("height")) for n in g.values()
+                                            if n["class_type"] in images.LATENT_SIZE])
 
     def test_a_size_that_is_no_size_is_refused(self):
         with self.assertRaises(images.Refused):

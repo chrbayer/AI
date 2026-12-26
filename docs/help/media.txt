@@ -40,6 +40,11 @@ recipe_1-1a038f44e73d.jpg
 recipe_2-330a24555e2b.jpg
 recipe_3-3577f6ff398c.jpg
 recipe_input-4cc743d02dd0.jpg
+reference_person-a3dbffa06c93.jpg
+reference_person_1-f1ff9a943155.jpg
+reference_person_2-649783b1a213.jpg
+reference_style-56d0e942c074.jpg
+reference_style_1-70c2b718c451.jpg
 remove_input-17f53b5f7beb.jpg
 remove_result-c63097a06f07.jpg
 repair_result-3d810b33fbb7.jpg

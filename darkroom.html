@@ -575,6 +575,25 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
         <textarea id="genText" rows="3" placeholder="z. B. Ein roter Fuchs im Schnee bei Morgenlicht"></textarea>
         <div class="textactions"><button class="link hidden" type="button" data-expand="generate" id="expandGen">✨ Ausbauen</button>
           <button class="link hidden" type="button" data-undo="generate" id="undoGen">Rückgängig</button></div></div>
+      <div class="field" id="refWrap">
+        <label>Vorlage (optional) – dieselbe Person oder derselbe Stil</label>
+        <div class="pick small" id="pick3">
+          <label><input type="file" accept="image/*" data-slot="3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg><span class="on-phone">Galerie</span><span class="on-desk">Datei wählen oder hierher ziehen</span></label>
+          <label class="cam"><input type="file" accept="image/*" capture="environment" data-slot="3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Aufnehmen</label>
+          <button type="button" class="from hidden" data-pick="3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9v10h16V9"/><path d="M3 4h18v5H3z"/><path d="M10 13h4"/></svg>Archiv</button>
+        </div>
+        <div class="source small hidden" id="refBox">
+          <img id="refImg" alt="Vorlage">
+          <div class="row"><span id="refInfo"></span><button class="link" id="refClear" type="button">Entfernen</button></div>
+        </div>
+        <div class="seg small hidden" id="refKind" style="margin-top:8px">
+          <button type="button" data-v="person" aria-pressed="true">Gleiche Person</button>
+          <button type="button" data-v="style" aria-pressed="false">Gleicher Stil</button>
+        </div>
+        <p class="note hidden" id="refNote" style="margin-top:6px"></p>
+      </div>
       <div class="field"><label>Modell</label><div class="models" id="genModels"></div></div>
       <div class="field"><label>Format</label><div class="chips" id="aspects"></div></div>
       <div class="field" id="genSecondsWrap"><label>Länge</label><div class="chips" id="genSeconds"></div></div>
@@ -834,6 +853,7 @@ const S = {
   action: null, quality: "fast", editModel: "qwen-image-21-turbo", sides: "wide",
   genModel: "z-image-turbo", aspect: "1:1", count: 1, variants: 1, clipSeconds: [], seconds: 5, style: "watercolour", keep: "0", voice: null, voiceMax: 10, voices: [], songMax: 30, songStyles: [], songVoices: [],
   songStyle: recall("songStyle") || "", songVoice: recall("songVoice") || "", songSeconds: 20, speakVoice: recall("speakVoice") || "", cloneRef: null, groups: [], styles: [], genSeconds: 5, genQuality: "fast",
+  ref: null, refKind: "person", refModel: "", refModels: [],      // Erzeugen: the reference picture
   source: null, source2: null,   // {blob, url, w, h} | {from: jobId, url, w, h}
   music: { offer: null, kind: recall("musicKind") || "song", style: recall("musicStyle") || "pop", instrumentalStyle: recall("musicInstrumental") || "film",
            voice: recall("musicVoice") || "frau", language: "", seconds: Number(recall("musicSeconds")) || 60, category: "music", count: 1 },
@@ -912,6 +932,10 @@ const EN = {
   "{n} · {size} · nach {days} Tagen endgültig gelöscht": "{n} · {size} · deleted for good after {days} days", "{n} als Favorit": "{n} made favourites", "{n} kein Favorit mehr": "{n} no longer favourites",
   "{n} wiederhergestellt": "{n} restored", "{n} endgültig gelöscht": "{n} deleted for good", "{n} laufen gerade und bleiben.": "{n} are running and stay.", "Davon lässt sich nichts sichern.": "There is nothing to save among them.",
   "Abspielen": "Play", "Anhalten": "Pause",
+  "Vorlage (optional) – dieselbe Person oder derselbe Stil": "Reference (optional) – the same person or the same style",
+  "Vorlage": "Reference", "Gleiche Person": "Same person", "Gleicher Stil": "Same style",
+  "Oben beschreiben, was zu sehen sein soll – Technik und Farben kommen von der Vorlage.": "Describe above what is to be seen – technique and colours come from the reference.",
+  "Oben die neue Szene beschreiben: Ort, Kleidung, Haltung, Licht. Das Gesicht kommt von der Vorlage, am besten groß und scharf zu sehen. Ohne Angabe bleibt manchmal auch ihre Haltung.": "Describe the new scene above: place, clothes, pose, light. The face comes from the reference, best seen large and sharp. Unless you name a pose, its pose may stay as well.",
   "Regler": "Sliders", "Helligkeit, Kontrast, Farbe": "Brightness, contrast, colour", "Helligkeit": "Brightness", "Kontrast": "Contrast", "Sättigung": "Saturation", "Wärme": "Warmth",
   "Zurücksetzen": "Reset", "Vorher (halten)": "Before (hold)", "Übernehmen": "Apply", "Vorschau": "Preview",
   "Flüssiger": "Smoother", "Fortschritt": "Progress", "Modelle werden geladen …": "Loading the models …", "Wird fertiggestellt …": "Finishing …",
@@ -1132,7 +1156,7 @@ async function comfy(action, force) {
 async function loadActions() {
   let r;
   try { r = await api("/actions"); } catch (e) { return; }
-  S.actions = r.actions; S.editModels = r.edit_models; S.genModels = r.gen_models; S.aspects = r.aspects;
+  S.actions = r.actions; S.editModels = r.edit_models; S.genModels = r.gen_models; S.refModels = r.ref_models || []; S.aspects = r.aspects;
   S.clipSeconds = r.clip_seconds || [];
   secondsChips("seconds", (n) => { S.seconds = n; renderEdit(); });
   secondsChips("genSeconds", (n) => { S.genSeconds = n; renderGen(); });
@@ -1168,7 +1192,6 @@ async function loadActions() {
     (grids[a.group] || box).appendChild(b);
   }
   modelCards("editModels", S.editModels, (m) => { S.editModel = m.id; store("editModel", m.id); renderEdit(); });
-  modelCards("genModels", S.genModels, (m) => { S.genModel = m.id; store("genModel", m.id); renderGen(); });
   const as = $("aspects"); as.innerHTML = "";
   for (const a of S.aspects) {
     const b = document.createElement("button"); b.type = "button"; b.dataset.v = a; b.textContent = a;
@@ -1320,17 +1343,37 @@ function renderEdit() {
 }
 
 // ── Erzeugen ─────────────────────────────────────────────
+// With a reference picture other models make it, chosen on their own.
+const genList = () => S.ref ? S.refModels : S.genModels;
+const genChoice = () => S.ref ? S.refModel || (S.refModels[0] || {}).id : S.genModel;
+const genModel = () => genList().find((x) => x.id === genChoice());
+function setRef(src) {
+  if (S.ref && S.ref.blob) URL.revokeObjectURL(S.ref.url);
+  S.ref = src;
+  if (src) { $("refImg").src = src.url; $("refInfo").textContent = t("Vorlage") + (src.w ? " · " + src.w + " × " + src.h : ""); }
+  clearInputs(); renderGen(); keepPictures();
+}
 function renderGen() {
   if (!S.genModels.length) return;
-  S.genModel = settle(S.genModels, S.genModel);
-  renderModels("genModels", S.genModels, S.genModel);
+  const list = genList(), kind = S.ref ? "ref" : "gen";
+  if ($("genModels").dataset.kind !== kind) {
+    $("genModels").dataset.kind = kind;
+    modelCards("genModels", list, (m) => { if (S.ref) { S.refModel = m.id; store("refModel", m.id); } else { S.genModel = m.id; store("genModel", m.id); } renderGen(); });
+  }
+  const chosen = settle(list, genChoice()); if (S.ref) S.refModel = chosen; else S.genModel = chosen;
+  renderModels("genModels", list, chosen);
+  show("pick3", !S.ref); show("refBox", !!S.ref); show("refKind", !!S.ref); show("refNote", !!S.ref);
+  press("refKind", "v", S.refKind);
+  $("genHelp").href = "/darkroom/help?lang=" + LANG + (S.ref ? "#reference" : "#create");
+  $("refNote").textContent = t(S.refKind === "style" ? "Oben beschreiben, was zu sehen sein soll – Technik und Farben kommen von der Vorlage."
+    : "Oben die neue Szene beschreiben: Ort, Kleidung, Haltung, Licht. Das Gesicht kommt von der Vorlage, am besten groß und scharf zu sehen. Ohne Angabe bleibt manchmal auch ihre Haltung.");
   press("aspects", "v", S.aspect);
   press("count", "n", S.count);
-  const m = S.genModels.find((x) => x.id === S.genModel);
+  const m = genModel();
   const video = !!(m && m.video);
   show("genSecondsWrap", video); press("genSeconds", "v", S.genSeconds);
   show("genQualityWrap", video); press("genQuality", "q", S.genQuality);
-  const d = m && duration(typical({ action: "generate", model_label: m.label, quality: S.genQuality, seconds: S.genSeconds }));
+  const d = m && duration(S.ref ? m.seconds : typical({ action: "generate", model_label: m.label, quality: S.genQuality, seconds: S.genSeconds }));
   if (m) $("genEstimate").textContent = S.count > 1
     ? t(video ? "{n} Videos nacheinander, je {d}. Jedes Video kommt einzeln in den Verlauf."
               : "{n} Bilder nacheinander, je {d}. Jedes Bild kommt einzeln in den Verlauf.", { n: S.count, d })
@@ -1723,7 +1766,7 @@ async function loadFile(file, slot) {
   $("formErr").textContent = "";
   try {
     const p = await readPicture(file);
-    if (slot === 2) setSource2(p); else setSource(p);
+    if (slot === 3) setRef(p); else if (slot === 2) setSource2(p); else setSource(p);
   } catch (e) { $("formErr").textContent = t("Das Bild lässt sich nicht öffnen."); }
 }
 
@@ -2118,6 +2161,7 @@ async function expandText(from) {
     fd.append("style", musicStyle()); fd.append("voice", S.music.voice);
   }
   if (from !== "generate" && !music && !describe && S.source) appendPicture(fd, S.source, "image", "from");
+  if (from === "generate" && S.ref) fd.append("ref", S.refKind);
   if (from === "edit" && S.action === "art") fd.append("style", S.style);
   if (from === "edit" && S.mask) fd.append("mask", S.mask.blob, "mask.png");
   E.busy = true; updateSave();
@@ -2450,7 +2494,7 @@ function renderGo() {
     b.disabled = busy; return;
   }
   if (S.mode === "generate") {
-    const m = S.genModels.find((x) => x.id === S.genModel);
+    const m = genModel();
     const video = !!(m && m.video);
     b.textContent = S.count > 1 ? t(video ? "{n} Videos erzeugen ›" : "{n} Bilder erzeugen ›", { n: S.count })
       : t(video ? "Video erzeugen ›" : "Erzeugen ›");
@@ -2480,9 +2524,10 @@ async function go() {
   if (S.mode === "generate") {
     const text = $("genText").value.trim();
     if (!text) { $("formErr").textContent = t("Was soll auf dem Bild sein? – bitte beschreiben."); $("genText").focus(); return; }
-    fd.append("action", "generate"); fd.append("text", text); fd.append("model", S.genModel);
+    fd.append("action", "generate"); fd.append("text", text); fd.append("model", genChoice());
+    if (S.ref) { fd.append("ref", S.refKind); appendPicture(fd, S.ref, "image", "from"); }
     fd.append("aspect", S.aspect); fd.append("n", String(S.count));
-    const m = S.genModels.find((x) => x.id === S.genModel);
+    const m = genModel();
     if (m && m.video) { fd.append("seconds", String(S.genSeconds)); fd.append("quality", S.genQuality); }
   } else if (S.mode === "music") {
     const fields = musicFields();
@@ -2712,6 +2757,7 @@ function info(job) {
   if (job.music) return [clock(job.loop && job.loop.seconds ? Math.round(job.loop.seconds) : job.seconds), job.model_label, job.music.bpm && job.music.bpm + " BPM", elapsed(job)].filter(Boolean).join(" · ");
   if (job.video) parts.push(clock(job.seconds));
   if (job.model_label) parts.push(job.model_label);
+  if (job.ref) parts.push(t(job.ref === "style" ? "Gleicher Stil" : "Gleiche Person"));
   if (job.adjust) parts.push(toneText(job.adjust));
   if (!["score", "join", "own", "smooth", "adjust"].includes(job.action) && (job.video || (!job.model_label && job.action !== "generate"))) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
   if (job.uncensored) parts.push(t("unzensiert"));
@@ -3016,7 +3062,10 @@ async function runAgain() {
     } else if (job.action === "generate") {
       setMode("generate");
       $("genText").value = job.text || ""; E.before.generate = null;
-      if (S.genModels.some((m) => m.id === job.choice)) { S.genModel = job.choice; store("genModel", job.choice); }
+      const blob = job.ref ? await fetchBlob("input") : null;
+      if (blob) { S.refKind = job.ref; if (S.refModels.some((m) => m.id === job.choice)) S.refModel = job.choice; }
+      setRef(blob && { blob, url: URL.createObjectURL(blob), w: job.input_size[0], h: job.input_size[1] });
+      if (!blob && S.genModels.some((m) => m.id === job.choice)) { S.genModel = job.choice; store("genModel", job.choice); }
       if (job.aspect) S.aspect = job.aspect;
       if (job.video) { S.genSeconds = job.seconds; S.genQuality = job.quality === "best" ? "best" : "fast"; }
     } else {
@@ -3322,7 +3371,7 @@ function renderArchive() {
       if (A.sel) { if (!A.sel.delete(j.id)) A.sel.add(j.id); renderSelection(); return; }
       if (!A.pick) { stopPreview(); return openViewer(j.id); }
       const src = { from: j.id, url: `${API}/jobs/${j.id}/result`, w: j.result_size && j.result_size[0], h: j.result_size && j.result_size[1] };
-      if (A.pick === 2) setSource2(src); else setSource(src);
+      if (A.pick === 3) setRef(src); else if (A.pick === 2) setSource2(src); else setSource(src);
       closeArchive();
     };
     // held for a while on a phone: choose from here on
@@ -3469,6 +3518,8 @@ async function openFromHash() {
 for (const i of document.querySelectorAll("input[type=file]")) i.onchange = (e) => loadFiles(e.target.files, Number(i.dataset.slot));
 $("sourceClear").onclick = () => setSource(null);
 $("source2Clear").onclick = () => setSource2(null);
+$("refClear").onclick = () => setRef(null);
+for (const b of $("refKind").children) b.onclick = () => { S.refKind = b.dataset.v; store("refKind", S.refKind); renderGen(); };
 for (const b of $("mode").children) b.onclick = () => setMode(b.dataset.mode);
 for (const b of $("quality").children) b.onclick = () => { if (!b.disabled) { S.quality = b.dataset.q; store("quality", S.quality); renderEdit(); } };
 for (const b of $("sides").children) b.onclick = () => { S.sides = b.dataset.v; renderEdit(); };
@@ -3625,7 +3676,7 @@ window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTop(); 
 const covered = () => document.querySelector(".layer.on, .arch.on, .sheet.on");
 const pictures = (dt) => [...((dt && dt.files) || [])].filter((f) => f.type.startsWith("image/"));
 function takePictures(files, slot) {
-  if (S.mode !== "edit") setMode("edit");
+  if (slot !== 3 && S.mode !== "edit") setMode("edit");
   loadFiles(files, slot);
 }
 let dragging = 0;
@@ -3638,7 +3689,7 @@ document.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes
 document.addEventListener("drop", (e) => {
   e.preventDefault(); dragging = 0; document.body.classList.remove("dropping");
   const files = pictures(e.dataTransfer);
-  if (files.length && !covered()) takePictures(files, e.target.closest?.("#secondWrap") ? 2 : 1);
+  if (files.length && !covered()) takePictures(files, e.target.closest?.("#secondWrap") ? 2 : e.target.closest?.("#refWrap") ? 3 : 1);
 });
 document.addEventListener("paste", (e) => {
   const files = pictures(e.clipboardData);
@@ -3738,14 +3789,14 @@ function shelf(mode, work) {
 }
 function keepPictures() {
   if (!D.ready) return;
-  const now = [S.source, S.source2, S.batch, S.mask, S.voice];
+  const now = [S.source, S.source2, S.batch, S.mask, S.voice, S.ref];
   if (now.every((x, i) => x === D.kept[i])) return;
   D.kept = now;
   const bare = (p) => p && { blob: p.blob, from: p.from, last: p.last, continues: p.continues, w: p.w, h: p.h };
   const v = S.voice && { blob: S.voice.blob, name: S.voice.name, song: S.voice.song };
-  const all = { at: Date.now(), source: bare(S.source), source2: bare(S.source2), batch: S.batch && S.batch.map(bare),
+  const all = { at: Date.now(), source: bare(S.source), source2: bare(S.source2), ref: bare(S.ref), batch: S.batch && S.batch.map(bare),
                 mask: S.mask, strokes: S.mask && !P.base ? P.strokes : [], voice: v };
-  shelf("readwrite", (s) => (S.source || S.source2 || S.voice ? s.put(all, "pictures") : s.delete("pictures"))).catch(() => {});
+  shelf("readwrite", (s) => (S.source || S.source2 || S.voice || S.ref ? s.put(all, "pictures") : s.delete("pictures"))).catch(() => {});
 }
 async function restoreDraft() {
   const fresh = (d) => d && Date.now() - d.at < KEPT_FOR;
@@ -3769,6 +3820,8 @@ async function restoreDraft() {
         if (one) { setSource(one); if (d.mask) { S.mask = d.mask; P.strokes = d.strokes || []; } }
         if (two) setSource2(two);
       }
+      const ref = !S.ref && await there(d.ref);
+      if (ref) setRef(ref);
       if (d.voice) await setVoice(d.voice.blob, d.voice.name, d.voice.song);
     }
   } catch (e) {}
@@ -3782,7 +3835,7 @@ $("musicHelp").href = "/darkroom/help?lang=" + LANG + "#music";
 $("langBtn").onclick = () => { store("lang", LANG === "en" ? "de" : "en"); location.reload(); };
 S.quality = recall("quality") === "best" ? "best" : "fast";
 S.editModel = recall("editModel") || S.editModel;
-S.genModel = recall("genModel") || S.genModel;
+S.genModel = recall("genModel") || S.genModel; S.refModel = recall("refModel") || ""; if (recall("refKind") === "style") S.refKind = "style";
 S.aspect = recall("aspect") || S.aspect;
 S.genQuality = recall("genQuality") === "best" ? "best" : "fast";
 S.style = recall("style") || S.style;

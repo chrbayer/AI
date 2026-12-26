@@ -2521,6 +2521,25 @@ prompt: of three seeds for "a tram in a rainy street", two made a film still
 of a man's face; the template's prompt enhancement (Gemma-4 E2B) answered
 with an essay on the instructions instead of a caption.
 
+*Reference* (*Vorlage*) in *Create* makes a new picture of the *same person* or
+in the *same style*: the edit workflows with the format chosen as `size` (an
+edit otherwise keeps its picture's) and a prompt of its own for each
+(`REF_KINDS`). Three people in two scenes each, seed 11, the likeness of the
+face by OpenCV's SFace (strangers 0.13–0.21, the same person from 0.36):
+
+| Model | Likeness, mean (worst) | Time |
+|---|---|---|
+| Qwen-Image Turbo — the default | 0.72 (0.70) | 30 s |
+| Qwen-Image | 0.84 (0.79) | 60 s |
+| FLUX.2 dev Turbo | 0.41 (no face found, in profile) | 220 s |
+| FLUX.2 klein | 0.39 (no face found, in profile) | 30 s |
+
+Qwen-Image's were measured with the first wording of the prompt; the one used
+now took its Turbo from 0.67 to 0.72. Qwen-Image may keep the reference's pose —
+a waving man waved on the mountain too — unless the wish names one; FLUX.2 poses
+people afresh. A reference cut to the head freed the pose too, but cost likeness
+(0.37 against 0.57).
+
 *Music* (*Musik*) makes pieces of 10 s to 4 min, no photo needed, through the
 image API's `/v1/audio/music`. Each is a job like a picture's: history,
 favourites, notification, *Again*, an archive filter of its own; up to three
@@ -3116,7 +3135,7 @@ r = img.images.edit(model="flux2-klein-9b", image=open("turm.png", "rb"),
   image per reference the workflow has (klein 1, dev and Qwen-Image 2), as
   `image`/`image[]` form fields or as data URLs in a JSON `images` list;
   fewer are fine — the unused references drop out of the workflow. An edit's
-  size follows its first image.
+  size follows its first image unless `size` names one.
 - **Extra fields for the ControlNet workflows** (#19), so an agent steers them
   as finely as the UI; `GET /v1/models` names the ones each model takes under
   `parameters`, and a workflow refuses a field it has no use for:

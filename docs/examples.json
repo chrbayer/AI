@@ -1221,6 +1221,48 @@
           ]
         },
         {
+          "id": "reference",
+          "title": "Create with a reference: same person, same style",
+          "public": true,
+          "text": "In *Create*, *Reference* takes a picture along — from the gallery, the camera or the archive — and the text describes the new scene. The format is yours to choose, whatever shape the reference has.\n\n- **Same person** keeps face, hair, age and build; place, clothes and light are new. The face is best seen large, sharp and from the front. This man was put on a market and on a mountain, about 35 s each.\n- **Name the pose** (\"both hands on the straps of the backpack\"): unless you do, the one in the reference may stay — a waving man waved on the mountain as well.\n- **Same style** takes over technique and colours, not what is to be seen: describe only that. A style is met roughly, not exactly.\n- **Models**: Qwen-Image Turbo is set. *Qwen-Image* meets a face best (about 65 s). FLUX.2 klein and FLUX.2 dev Turbo pose people more freely, but the face is clearly less alike.\n- *✨ Expand* knows of the reference and leaves face and style to it. *Again* brings the reference back.\n- Only use pictures of people who agree to it.",
+          "de": {
+            "title": "Erzeugen mit Vorlage: gleiche Person, gleicher Stil",
+            "text": "Unter *Erzeugen* nimmt *Vorlage* ein Bild mit – aus Galerie, Kamera oder Archiv –, und der Text beschreibt die neue Szene. Das Format wählt man frei, egal welche Form die Vorlage hat.\n\n- **Gleiche Person** behält Gesicht, Haare, Alter und Statur; Ort, Kleidung und Licht sind neu. Das Gesicht ist am besten groß, scharf und von vorn zu sehen. Dieser Mann kam auf einen Markt und auf einen Berg, je etwa 35 s.\n- **Die Haltung dazuschreiben** („beide Hände an den Riemen des Rucksacks“): Sonst bleibt manchmal die aus der Vorlage – ein winkender Mann winkte auch auf dem Berg.\n- **Gleicher Stil** übernimmt Technik und Farben, nicht das, was zu sehen ist: nur das beschreiben. Ein Stil wird ungefähr getroffen, nicht genau.\n- **Modelle**: Eingestellt ist Qwen-Image Turbo. *Qwen-Image* trifft ein Gesicht am besten (etwa 65 s). FLUX.2 klein und FLUX.2 dev Turbo stellen Menschen freier hin, das Gesicht ist aber deutlich weniger ähnlich.\n- *✨ Ausbauen* weiß von der Vorlage und überlässt ihr Gesicht und Stil. *Nochmal* bringt die Vorlage zurück.\n- Nur Bilder von Menschen nehmen, die damit einverstanden sind."
+          },
+          "media": [
+            {
+              "file": "bench:darkroom/reference_person.jpg",
+              "caption": "Reference",
+              "caption_de": "Vorlage",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/reference_person_1.jpg",
+              "caption": "Same person, on a market",
+              "caption_de": "Gleiche Person, auf dem Markt",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/reference_person_2.jpg",
+              "caption": "Same person, on a mountain",
+              "caption_de": "Gleiche Person, auf dem Berg",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/reference_style.jpg",
+              "caption": "Reference",
+              "caption_de": "Vorlage",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/reference_style_1.jpg",
+              "caption": "Same style (Qwen-Image)",
+              "caption_de": "Gleicher Stil (Qwen-Image)",
+              "public": true
+            }
+          ]
+        },
+        {
           "id": "music",
           "title": "Music",
           "public": true,

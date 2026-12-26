@@ -220,6 +220,10 @@ def set_size(graph, size):
             node["inputs"]["value"] = w if title(node) == "Width" else h
         elif node["class_type"] in LATENT_SIZE and "width" in node["inputs"]:
             node["inputs"]["width"], node["inputs"]["height"] = w, h
+        # Qwen-Image Edit draws at its first picture's size unless this is switched
+        elif node["class_type"] == "ComfySwitchNode" and isinstance(node["inputs"].get("on_true"), list) \
+                and graph[node["inputs"]["on_true"][0]]["class_type"] in LATENT_SIZE:
+            node["inputs"]["switch"] = True
 
 
 def set_seed(graph, seed):

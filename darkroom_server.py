@@ -446,6 +446,25 @@ GEN_MODELS = {
     "ltx-25-video": {"label": "LTX-2.5 Video", "hint": "Startbild, dann Clip mit Ton", "seconds": 430, "fast_seconds": 130,
                      "video": True, "frame_model": "z-image-turbo"},
 }
+# Erzeugen with a reference picture: the edit workflows, told to take over only
+# the person or only the style, in the shape chosen instead of the picture's.
+# Likeness by SFace (strangers 0.13-0.21, the same person from 0.36), three people
+# in two scenes each: Qwen-Image 0.84 (worst 0.79), its Turbo 0.72 (0.70), FLUX.2
+# dev Turbo 0.41 and klein 0.39, both with faces turned away. Qwen may take the
+# pose over — a man waving in the reference waved on the mountain as well.
+REF_MODELS = {
+    "qwen-image-21-turbo": {"label": "Qwen-Image Turbo", "hint": "schnell, Gesicht ähnlich", "seconds": 35},
+    "qwen-image-21": {"label": "Qwen-Image", "hint": "Gesicht am ähnlichsten", "seconds": 65},
+    "flux2-klein-9b": {"label": "FLUX.2 klein", "hint": "freiere Haltung", "seconds": 35},
+    "flux2-dev-turbo": {"label": "FLUX.2 dev Turbo", "hint": "freiere Haltung, langsam", "seconds": 225},
+}
+REF_KINDS = {
+    "person": "Create a new photo of the person from the reference image, taken on another day. Keep the face, hair, age and "
+              "build exactly, so that the person is recognisable at once. Do not keep the pose, the arms, the clothes, the "
+              "framing or the surroundings of the reference: show the person in a new natural pose that fits this scene: ",
+    "style": "Create a new picture in exactly the style of the reference image: the same technique, line, colours and "
+             "texture. Take over nothing of what it shows. The new picture shows: ",
+}
 # Unzensiert: the same workflow with the uncensored encoder or NSFW finetune.
 # What has none (Z-Image base, FLUX.2 dev Turbo) is not offered then.
 UNCENSORED = {
@@ -550,7 +569,7 @@ EN = {
     "Verbessern": "Enhance", "Verändern": "Change", "Neu erschaffen": "Reimagine", "Video": "Video",
     "Aquarell": "Watercolour", "Bleistift": "Pencil", "Ölgemälde": "Oil painting", "Comic": "Comic", "Anime": "Anime",
     "schnell, 2 Fotos": "fast, 2 photos", "gründlicher, 2 Fotos": "more thorough, 2 photos",
-    "lebendig, 1 Foto": "vivid, 1 photo", "beste Qualität, langsam": "best quality, slow",
+    "lebendig, 1 Foto": "vivid, 1 photo", "schnell, Gesicht ähnlich": "fast, a good likeness", "Gesicht am ähnlichsten": "the best likeness", "freiere Haltung": "freer pose", "freiere Haltung, langsam": "freer pose, slow", "beste Qualität, langsam": "best quality, slow",
     "natürliche Fotos": "natural photos", "lebendig, warmes Licht": "vivid, warm light", "Schrift im Bild": "text in the picture",
     "mehr Abwechslung, Stile": "more variety, styles", "fast wie dev": "almost like dev", "beste Qualität": "best quality",
     "Startbild, dann Clip mit Ton": "first frame, then a clip with sound",
@@ -1087,7 +1106,11 @@ def run_job(jid):
             update_job(jid, state="done", finished=time.time(), result_size=job["input_size"], seed=seed)
             app.logger.info("job %s %s, marked: %.0f s", jid, job["action"], time.time() - job["started"])
             return None
-        if job["action"] == "generate":
+        if job["action"] == "generate" and job.get("ref"):
+            r = requests.post(f"{ARGS.api}/v1/images/edits", timeout=ARGS.timeout, headers=named(job),
+                              data={"model": model, "prompt": REF_KINDS[job["ref"]] + job["text"], "size": job["size"],
+                                    "n": "1", "response_format": "b64_json"}, files=edit_files(d))
+        elif job["action"] == "generate":
             r = requests.post(f"{ARGS.api}/v1/images/generations", timeout=ARGS.timeout, headers=named(job),
                               json={"model": model, "prompt": job["text"], "size": job["size"],
                                     "n": 1, "response_format": "b64_json"})
@@ -2126,6 +2149,12 @@ EXPAND_TASKS = {
             "photo's person and place are not kept. Describe who or what stands there and where, in full.",
     "expand": "The photo is continued beyond its edges. Describe the whole wider scene, the photo's part included.",
     "generate": "A picture is made from words alone. Describe the whole picture: subject, setting, light, style.",
+    # with a reference picture: who the person is, or the style, comes from that
+    "generate_person": "A picture is made of a person whose face, hair and age come from a reference picture that you do not "
+                       "see. Never describe these, not even as man, woman or child: say 'the person'. Describe the rest: "
+                       "pose and expression, clothes, setting, light.",
+    "generate_style": "A picture is made in the style of a reference picture that you do not see. Never name a style, "
+                      "technique, medium or mood of colour. Describe only what is to be seen: subject, setting, composition.",
     # LTX makes its sound from an English "Audio:" line only: an eagle's scream
     # described in German came out silent, with the line "Audio: … eagle scream,
     # rustle of flapping wings" loud wing beats (three seeds of three).
@@ -2497,7 +2526,7 @@ def expand_text():
             system = EXPAND_SYSTEM.format(lang=EXPAND_LANG.get(action, language)) + EXPAND_SYSTEM_MORE.get(action, "")
             wish = f"The wish: {text}" if text else EXPAND_NO_WISH.get(
                 action, "There is no wish: choose what fits the photo.").format(role=random.choice(POSE_ROLES))
-            task = EXPAND_TASKS[action]
+            task = EXPAND_TASKS[f"generate_{f['ref']}" if action == "generate" and f.get("ref") in REF_KINDS else action]
             if action == "art":
                 task = task.format(style=STYLES.get(f.get("style"), next(iter(STYLES.values())))[1])
             content = [{"type": "text", "text": f"{task}\n{wish}"}]
@@ -2676,6 +2705,7 @@ def actions():
                      uncensored=unc(v.get("frame_model", k))) for k, v in table.items()]
 
     return jsonify({"actions": out, "edit_models": models(EDIT_MODELS), "gen_models": models(GEN_MODELS),
+                    "ref_models": models(REF_MODELS),
                     "aspects": list(ASPECTS), "clip_seconds": list(CLIP_SECONDS), "voice_max": VOICE_MAX,
                     "voices": voices, "speak_max": SPEAK_MAX, "song_max": SONG_MAX, "lyrics_max": LYRICS_MAX,
                     "song_styles": [[k, tr(v[0])] for k, v in SONG_STYLES.items()],
@@ -2942,24 +2972,36 @@ def make_jobs():
             raise Refused("der Text ist zu lang")
         uncensored = f.get("uncensored") in ("1", "true", "on")
         if action == "generate":
-            model = f.get("model") or "z-image-turbo"
-            if model not in GEN_MODELS:
+            ref = f.get("ref") or None
+            if ref and ref not in REF_KINDS:
+                raise Refused("ungültige Angabe")
+            table = REF_MODELS if ref else GEN_MODELS
+            model = f.get("model") or next(iter(table))
+            if model not in table:
                 raise Refused("unbekanntes Modell")
             if not text:
                 raise Refused("Was soll auf dem Bild sein? – bitte beschreiben")
             aspect = f.get("aspect") if f.get("aspect") in ASPECTS else "1:1"
             n = min(4, max(1, int(f.get("n") or 1)))
-            video = bool(GEN_MODELS[model].get("video"))
+            video = bool(table[model].get("video"))
             fields = {"action": "generate", "label": "Erzeugt", "text": text, "aspect": aspect,
                       "size": (VIDEO_ASPECTS if video else ASPECTS)[aspect], "model": resolve(model, uncensored),
-                      "model_label": GEN_MODELS[model]["label"],
+                      "model_label": table[model]["label"],
                       "uncensored": uncensored and model in UNCENSORED, "png": False, "choice": model}
             if video:
                 frame = GEN_MODELS[model]["frame_model"]
                 fields.update(video=True, label="Video", seconds=clip_seconds(f.get("seconds")),
                               quality="best" if f.get("quality") == "best" else "fast",
                               frame_model=resolve(frame, uncensored), uncensored=uncensored and frame in UNCENSORED)
-            jobs = [new_job(fields) for _ in range(n)]       # one job per picture: each its own card
+            files = []
+            if ref:
+                data, parent = picture("image", "from")
+                if data is None:
+                    raise Refused("kein Bild")
+                body, name, size = fit(data, "edit")
+                files = [(name, body)]
+                fields.update(ref=ref, parent=parent, input_size=list(size), usual=table[model]["seconds"])
+            jobs = [new_job(fields, files) for _ in range(n)]       # one job per picture: each its own card
             return jsonify([public(j) for j in jobs])
         if action == "music":
             return jsonify([public(j) for j in music_jobs(f, text)])
