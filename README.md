@@ -2523,8 +2523,9 @@ with an essay on the instructions instead of a caption.
 
 *Music* (*Musik*) makes pieces of 10 s to 4 min, no photo needed, through the
 image API's `/v1/audio/music`. Each is a job like a picture's: history,
-favourites, notification, *Again*, an archive filter of its own, saved or
-shared as an MP3; up to three variants at once.
+favourites, notification, *Again*, an archive filter of its own; up to three
+variants at once. Saved or shared as MP3, OGG or FLAC (kept lossless, the
+others made from it; the OGG without the prompts in its tags).
 
 | What | Model | Measured here |
 |---|---|---|
@@ -2545,6 +2546,18 @@ wrote 18. At 4 min both song models sang every line of a German text of 53
 8 with it), and of 14 songs of 1 min three: the page suggests a second
 variant. A description spelled out by *✨ Expand* does not cost the singing
 (4 of 4 sung, with the style alone 3 of 4).
+*Endless loop* (*Endlosschleife*), for instrumentals: a generated piece ends,
+so it is made 12 s longer and `musicloop.py` (needs numpy) takes the loop from
+within — two places about the wanted length apart after which the piece goes on
+most alike in spectrum and beats, before the ending begins; what follows the
+second is blended into the start over 0.25 s (1.5 s for sounds). The length
+comes out within 4 s of the wanted one. Of ten (film, lo-fi, electronic, piano
+over 4 min, rain; 10–240 s) nine changed no more at the join than they do
+elsewhere; the tenth, which built up, was the one with a poor match, and the
+page says so. *Hear the join* (*Übergang anhören*) plays it from 4 s before the
+end, over and over without a gap; the OGG has exactly the loop's samples, where
+MP3 pads. On its own: `python3 musicloop.py in.flac out.flac --seconds 60`.
+
 *Photo sings it* (*Foto singt es*) in a song's viewer hands it to *Make it
 sing*, lyrics and all; that takes its first 60 s.
 

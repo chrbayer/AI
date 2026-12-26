@@ -29,6 +29,7 @@ anyway.
 """
 import argparse
 import base64
+import importlib.util
 import io
 import json
 import math
@@ -1106,13 +1107,57 @@ def music_prompt(job):
     return ", ".join(p for p in parts if p)
 
 
+# What a piece is saved as: the MP3 for listening, OGG for games (Android loops it
+# without a gap, which MP3's padding leaves), FLAC to work on.
+MUSIC_FORMATS = {
+    "mp3": ("audio/mpeg", ["-c:a", "libmp3lame", "-q:a", "0"]),
+    "ogg": ("audio/ogg", ["-map_metadata", "-1", "-c:a", "libvorbis", "-q:a", "7"]),
+    "flac": ("audio/flac", None),
+}
+
+
+def music_file(d, fmt):
+    """The piece in this format, made from the FLAC when first asked for; None: there is none."""
+    path = d / f"result.{fmt}"
+    if path.is_file() or not (d / "result.flac").is_file():
+        return path if path.is_file() else None
+    tmp = d / f"making-{uuid.uuid4().hex[:6]}.{fmt}"
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "result.flac"), *MUSIC_FORMATS[fmt][1], str(tmp)],
+                           capture_output=True, timeout=300)
+        if r.returncode != 0:
+            raise RuntimeError("ffmpeg: " + r.stderr.decode(errors="replace").strip()[-300:])
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return path
+
+
+def make_loop(job, d):
+    """The piece cut to an endless loop (musicloop.py); as it is when it has no two places that match."""
+    import musicloop
+    raw = d / "whole.flac"
+    (d / "result.flac").replace(raw)
+    try:                                       # a sound has no beat to keep: a longer, softer blend
+        found = musicloop.make(raw, d / "result.flac", job["seconds"], 1.5 if job["music"].get("category") == "sfx" else 0.25)
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+        app.logger.warning("job %s: no loop: %s", job["id"], e)
+        raw.replace(d / "result.flac")
+        return {"failed": True}
+    raw.unlink()
+    return found
+
+
 def run_music(job, d):
-    """Musik: the piece through the image API, kept as the MP3 it answers with."""
+    """Musik: the piece through the image API, as FLAC; the MP3 from it."""
     m = job["music"]
     spec = MUSIC_MODELS[m["kind"]]
     prompt = music_prompt(job)
     check_cancel(job["id"])
-    body = {"model": job["model"], "prompt": prompt, "duration": job["seconds"]}
+    body = {"model": job["model"], "prompt": prompt, "duration": job["seconds"], "response_format": "flac"}
+    if m.get("loop"):                          # room for the ending, which is cut off, and to choose the places
+        body["duration"] += 12 if job["seconds"] >= 20 else 6
+        body["prompt"] += ", steady energy from beginning to end, no intro, no ending"
     if spec.get("sings"):
         lyrics = m["lyrics"] if re.search(r"^\s*\[", m["lyrics"], re.M) else "[Verse]\n" + m["lyrics"]
         body.update(lyrics=lyrics, language=m["language"])
@@ -1124,8 +1169,11 @@ def run_music(job, d):
     if r.status_code != 200:
         raise RuntimeError(api_error(r))
     check_cancel(job["id"])
-    (d / "result.mp3").write_bytes(r.content)
-    update_job(job["id"], state="done", finished=time.time(), prompt=prompt, seed=r.headers.get("X-Seed"))
+    (d / "result.flac").write_bytes(r.content)
+    extra = {"loop": make_loop(job, d)} if m.get("loop") else {}
+    music_file(d, "mp3")
+    update_job(job["id"], state="done", formats=list(MUSIC_FORMATS), **extra, finished=time.time(),
+               prompt=body["prompt"], seed=r.headers.get("X-Seed"))
     app.logger.info("job %s music (%s): %d s in %.0f s", job["id"], job["model"], job["seconds"],
                     time.time() - job["started"])
 
@@ -2104,6 +2152,7 @@ def music_offer(avail):
     return {"models": [{"id": k, "label": tr(v["label"]), "hint": tr(v["hint"]), "sings": bool(v.get("sings")),
                         "fine": bool(v.get("fine")), "times": v["seconds"], "available": avail(v["model"])}
                        for k, v in MUSIC_MODELS.items()],
+            "loop": importlib.util.find_spec("numpy") is not None,
             "lengths": list(MUSIC_LENGTHS), "lyrics_max": MUSIC_LYRICS_MAX, "bpm": list(MUSIC_BPM), "keys": MUSIC_KEYS,
             **{name: [[k, tr(v[0] if isinstance(v, tuple) else v)] for k, v in table.items()]
                for name, table in (("styles", MUSIC_STYLES), ("instrumental_styles", INSTRUMENTAL_STYLES),
@@ -2134,6 +2183,8 @@ def music_jobs(f, text):
         m["category"] = f.get("category") if f.get("category") in MUSIC_CATEGORIES else "music"
         if m["category"] != "music":
             m["style"] = None
+        if f.get("loop") == "1":
+            m["loop"] = True
         if m["category"] == "sfx" and not text:
             raise Refused("Bitte das Geräusch beschreiben")
     if not m["style"] and not text:
@@ -2505,10 +2556,12 @@ def job_image(jid, which):
         return send_file(src, mimetype=mime, max_age=86400)
     name = f"{job['label'].lower()}-{jid}"
     if job.get("music"):
-        if which != "result" or request.args.get("thumb") or not (d / "result.mp3").is_file():
+        fmt = request.args.get("format") or "mp3"
+        src = music_file(d, fmt) if which == "result" and fmt in MUSIC_FORMATS and not request.args.get("thumb") else None
+        if src is None:
             return error("not there", 404)
-        return send_file(d / "result.mp3", mimetype="audio/mpeg", max_age=86400, conditional=True,
-                         as_attachment=bool(request.args.get("download")), download_name=name + ".mp3")
+        return send_file(src, mimetype=MUSIC_FORMATS[fmt][0], max_age=86400, conditional=True,
+                         as_attachment=bool(request.args.get("download")), download_name=f"{name}.{fmt}")
     if job.get("video") and which in ("result", "poster"):
         # The clip as it came (Range requests for the phone's player), and its still.
         if which == "result" and not request.args.get("thumb"):

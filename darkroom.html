@@ -104,6 +104,10 @@ main { padding: 0 16px; max-width: 640px; margin: 0 auto; display: flex; flex-di
 .stage .piece { width: min(560px, 100%); max-height: 100%; overflow-y: auto; touch-action: pan-y; padding: 20px 16px; color: #fff; text-align: center; }
 .stage .piece .note-sign { font-size: 64px; line-height: 1.1; opacity: .85; }
 .stage .piece audio { width: 100%; margin: 14px 0; }
+.stage .piece .saving { margin: 4px 0 18px; }
+.stage .piece .saving p, .stage .piece .saving small { opacity: .8; margin: 0 0 10px; display: block; }
+.stage .piece .saving > button { font: inherit; color: #fff; background: #2b2b2b; border: 1px solid #555; border-radius: 10px; padding: 10px 16px; margin-bottom: 14px; }
+.stage .piece .saving .seg { max-width: 260px; margin: 0 auto 8px; color: var(--text); }
 .stage .piece pre { white-space: pre-wrap; font: inherit; text-align: left; margin: 0; opacity: .9; }
 .voice label.btn { display: flex; align-items: center; justify-content: center; }
 .voice input { display: none; }
@@ -545,6 +549,10 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
         <div class="field"><label>Sprache</label><div class="chips" id="musicLanguages"></div></div>
       </div>
       <div class="field"><label>Länge</label><div class="chips" id="musicLengths"></div></div>
+      <label class="toggle" id="musicLoopWrap">
+        <span>Endlosschleife<small>Ohne Schluss, das Ende geht in den Anfang über – für Spiele und Videos</small></span>
+        <span class="switch ok"><input type="checkbox" id="musicLoop"><i></i></span>
+      </label>
       <div class="field" id="musicLyricsWrap"><label for="musicLyrics">Liedtext</label>
         <textarea id="musicLyrics" rows="8" placeholder="z. B. Heute ist ein schöner Tag, weil ich dich so gerne mag. [Chorus] Alles Gute, hoch sollst du leben!"></textarea>
         <div class="textactions"><button class="link hidden" type="button" data-expand="music" id="expandMusic">✨ Text schreiben</button>
@@ -742,6 +750,11 @@ const EN = {
   "Bitte einen Stil wählen oder die Musik beschreiben": "Please choose a style or describe the music",
   "Dauert {d}. Das Stück kommt in den Verlauf.": "Takes {d}. The piece goes into the history.",
   "{n} Stücke nacheinander, je {d}. Jedes kommt einzeln in den Verlauf.": "{n} pieces one after the other, {d} each. Each goes into the history on its own.",
+  "Endlosschleife": "Endless loop", "Ohne Schluss, das Ende geht in den Anfang über – für Spiele und Videos": "No ending, the end runs on into the beginning – for games and videos",
+  "Endlosschleife.": "Endless loop.", "Übergang anhören": "Hear the join", "■ Stopp": "■ Stop",
+  "Endlosschleife. Der Übergang könnte auffallen – bitte anhören.": "Endless loop. The join may be noticeable – please listen.",
+  "Aus diesem Stück ließ sich keine Schleife schneiden – eine zweite Variante hilft.": "No loop could be cut from this piece – a second variant helps.",
+  "Sichern als – OGG für Spiele, FLAC zum Bearbeiten": "Save as – OGG for games, FLAC to work on",
   "Ab und zu fehlt der Gesang – dann hilft eine zweite Variante.":
     "Now and then the singing is missing – a second variant helps.",
   "Liedtext geschrieben – lesen, anpassen, dann los": "Lyrics written – read, adjust, then go",
@@ -1210,6 +1223,7 @@ function renderMusic() {
           (v) => { M.seconds = Number(v); store("musicSeconds", v); renderMusic(); });
   const styled = m.sings || M.category === "music";
   show("musicCategoryWrap", !m.sings); show("musicStyleWrap", styled);
+  show("musicLoopWrap", !m.sings && o.loop); $("musicLoop").checked = !!M.loop;
   show("musicSings", m.sings); show("musicLyricsWrap", m.sings); show("musicMore", m.fine);
   $("musicTextLabel").textContent = t(styled && M[key] ? "Beschreibung (optional)" : "Beschreibung");
   $("musicText").placeholder = t(m.sings ? "z. B. langsam und verträumt, mit Akustikgitarre"
@@ -1238,7 +1252,7 @@ function musicFields() {
   if (m.sings) {
     out.lyrics = $("musicLyrics").value.trim(); out.voice = M.voice; out.language = M.language;
     if (!out.lyrics) return refuse(t("Bitte erst einen Liedtext eingeben"), "musicLyrics");
-  } else out.category = M.category;
+  } else { out.category = M.category; if (M.loop && M.offer.loop) out.loop = 1; }
   if (!style && !text) return refuse(t(!m.sings && M.category === "sfx" ? "Bitte das Geräusch beschreiben"
     : "Bitte einen Stil wählen oder die Musik beschreiben"), "musicText");
   if (m.fine) {
@@ -1262,9 +1276,62 @@ function showMusic(job) {
   const sign = document.createElement("div"); sign.className = "note-sign"; sign.textContent = "♪";
   const a = document.createElement("audio"); a.controls = true; a.src = `${API}/jobs/${job.id}/result`;
   box.append(sign, a);
+  S.format = "mp3";
+  if (job.formats) box.appendChild(musicSaving(job, a));
   if (job.music.lyrics) { const pre = document.createElement("pre"); pre.textContent = job.music.lyrics; box.appendChild(pre); }
   $("stage").appendChild(box);
   a.play().catch(() => {});                          // opened by a tap it may; else its own button
+}
+
+// Under the player: a loop's join, and what Sichern saves.
+function musicSaving(job, player) {
+  const box = document.createElement("div"); box.className = "saving";
+  const loop = job.loop && !job.loop.failed;
+  if (job.loop) {
+    const p = document.createElement("p");
+    p.textContent = !loop ? t("Aus diesem Stück ließ sich keine Schleife schneiden – eine zweite Variante hilft.")
+      : job.loop.match >= 0.75 && job.music.category !== "sfx" ? t("Endlosschleife. Der Übergang könnte auffallen – bitte anhören.") : t("Endlosschleife.");
+    box.appendChild(p);
+  }
+  if (loop) {
+    const b = document.createElement("button"); b.type = "button"; b.id = "seamBtn";
+    b.textContent = t("Übergang anhören");
+    b.onclick = () => (S.seam ? stopSeam() : playSeam(job, player));
+    box.appendChild(b); S.format = "ogg";
+  }
+  const seg = document.createElement("div"); seg.className = "seg small"; seg.id = "formats";
+  for (const f of job.formats) {
+    const b = document.createElement("button"); b.type = "button"; b.dataset.f = f; b.textContent = f.toUpperCase();
+    b.onclick = () => { S.format = f; press("formats", "f", f); }; b.setAttribute("aria-pressed", String(f === S.format));
+    seg.appendChild(b);
+  }
+  const l = document.createElement("small");
+  l.textContent = t("Sichern als – OGG für Spiele, FLAC zum Bearbeiten");
+  box.append(seg, l);
+  return box;
+}
+
+// The loop from 4 s before its end, over and over without a gap: a player's own
+// looping leaves one that is not in the file.
+async function playSeam(job, player) {
+  player.pause();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  S.seam = { ctx }; $("seamBtn").textContent = t("■ Stopp");
+  try {
+    const r = await fetch(`${API}/jobs/${job.id}/result?format=flac`);
+    if (!r.ok) throw new Error(t("Fehler {n}", { n: r.status }));
+    const buffer = await ctx.decodeAudioData(await r.arrayBuffer());
+    if (!S.seam || S.seam.ctx !== ctx) return;       // stopped, or closed, meanwhile
+    const src = ctx.createBufferSource();
+    src.buffer = buffer; src.loop = true; src.connect(ctx.destination);
+    src.start(0, Math.max(0, buffer.duration - 4)); S.seam.src = src;
+    player.onplay = stopSeam;
+  } catch (e) { stopSeam(); toast(e.message); }
+}
+function stopSeam() {
+  if (!S.seam) return;
+  S.seam.ctx.close(); S.seam = null;
+  if ($("seamBtn")) $("seamBtn").textContent = t("Übergang anhören");
 }
 
 // Foto singt es: the song to Singen lassen, which takes its first songMax seconds.
@@ -2183,7 +2250,7 @@ function openViewer(id) {
 function info(job) {
   const parts = [];
   if (job.result_size) parts.push(job.result_size[0] + " × " + job.result_size[1]);
-  if (job.music) return [clock(job.seconds), job.model_label, job.music.bpm && job.music.bpm + " BPM", elapsed(job)].filter(Boolean).join(" · ");
+  if (job.music) return [clock(job.loop && job.loop.seconds ? Math.round(job.loop.seconds) : job.seconds), job.model_label, job.music.bpm && job.music.bpm + " BPM", elapsed(job)].filter(Boolean).join(" · ");
   if (job.video) parts.push(job.seconds + " s");
   if (job.model_label) parts.push(job.model_label);
   if (job.video || (!job.model_label && job.action !== "generate")) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
@@ -2420,6 +2487,7 @@ function showCompare(job) {
 }
 
 function closeViewer() {
+  stopSeam();
   // a clip keeps playing (and looping) hidden behind a closed viewer: stop it
   for (const m of $("stage").querySelectorAll("video, audio")) { m.pause(); m.removeAttribute("src"); m.load(); }
   $("stage").innerHTML = "";
@@ -2429,17 +2497,18 @@ function closeViewer() {
 
 async function save() {
   const job = jobById(S.viewing.id);
-  const url = `${API}/jobs/${job.id}/result`;
+  const as = job.formats && S.format !== "mp3" ? S.format : "";
+  const url = `${API}/jobs/${job.id}/result` + (as ? "?format=" + as : "");
   try {
     const r = await fetch(url); const blob = await r.blob();
-    const ext = blob.type === "image/png" ? "png" : blob.type === "video/mp4" ? "mp4" : blob.type === "audio/mpeg" ? "mp3" : "jpg";
+    const ext = blob.type === "image/png" ? "png" : blob.type === "video/mp4" ? "mp4" : as || (blob.type === "audio/mpeg" ? "mp3" : "jpg");
     const file = new File([blob], `${job.label.toLowerCase()}-${job.id}.${ext}`, { type: blob.type });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: job.label });
       return;
     }
   } catch (e) { if (e && e.name === "AbortError") return; }
-  const a = document.createElement("a"); a.href = url + "?download=1"; a.download = ""; document.body.appendChild(a); a.click(); a.remove();
+  const a = document.createElement("a"); a.href = url + (as ? "&" : "?") + "download=1"; a.download = ""; document.body.appendChild(a); a.click(); a.remove();
 }
 
 function continueWith() {
@@ -2466,7 +2535,7 @@ async function runAgain() {
       const M = S.music, m = job.music;
       M.kind = m.kind; M.seconds = job.seconds; M.count = job.variants || 1;
       if (m.lyrics !== undefined) { M.style = m.style || ""; M.voice = m.voice; M.language = m.language; }
-      else { M.instrumentalStyle = m.style || (m.category === "music" ? "" : M.instrumentalStyle); M.category = m.category; }
+      else { M.instrumentalStyle = m.style || (m.category === "music" ? "" : M.instrumentalStyle); M.category = m.category; M.loop = !!m.loop; }
       $("musicText").value = job.text || ""; E.before.musictext = null;
       if (m.lyrics !== undefined) { $("musicLyrics").value = m.lyrics; E.before.music = null; }
       $("musicBpm").value = m.bpm || ""; $("musicKey").value = m.key || ""; $("musicMore").open = !!(m.bpm || m.key);
@@ -2798,6 +2867,7 @@ $("cloneOpen").onclick = cloneOpen;
 $("speakBtn").onclick = speakText;
 $("songBtn").onclick = makeSong;
 $("vSing").onclick = singIt;
+$("musicLoop").onchange = () => { S.music.loop = $("musicLoop").checked; renderMusic(); };
 for (const b of $("musicCount").children) b.onclick = () => { S.music.count = Number(b.dataset.n); renderMusic(); };
 $("musicText").addEventListener("input", () => { E.before.musictext = null; updateSave(); });
 $("musicText").addEventListener("focus", () => warmExpander("musictext"));

@@ -1709,18 +1709,32 @@ class Darkroom(unittest.TestCase):
         jobs = r.get_json()
         self.assertEqual([(j["variant"], j["variants"]) for j in jobs], [(1, 2), (2, 2)])
         jid = jobs[0]["id"]
-        reply = mock.Mock(status_code=200, content=b"ID3mp3", headers={"X-Seed": "7"})
-        with mock.patch.object(darkroom.requests, "post", return_value=reply) as post:
+        reply = mock.Mock(status_code=200, content=b"fLaC", headers={"X-Seed": "7"})
+
+        def convert(cmd, **kw):
+            Path(cmd[-1]).write_bytes(b"made " + cmd[-1][-3:].encode())
+            return mock.Mock(returncode=0)
+        with mock.patch.object(darkroom.requests, "post", return_value=reply) as post, \
+                mock.patch.object(darkroom.subprocess, "run", side_effect=convert):
             darkroom.run_job(jid)
         self.assertEqual(post.call_args.args[0], "http://api/v1/audio/music")
         self.assertEqual(post.call_args.kwargs["json"],
                          {"model": "ace-step-15-xl-turbo", "prompt": "energetic rock, electric guitars, drums, male vocals",
-                          "duration": 120, "lyrics": "[Verse]\nHello\nworld", "language": "en", "plan": True,
+                          "duration": 120, "response_format": "flac", "lyrics": "[Verse]\nHello\nworld", "language": "en", "plan": True,
                           "bpm": 220, "key": "A minor"})
         self.assertEqual((darkroom.read_job(jid)["state"], darkroom.read_job(jid)["seed"]), ("done", "7"))
         client = darkroom.app.test_client()
         r = client.get(f"/darkroom/api/jobs/{jid}/result?download=1")
-        self.assertEqual((r.status_code, r.mimetype, r.data), (200, "audio/mpeg", b"ID3mp3"))
+        self.assertEqual((r.status_code, r.mimetype, r.data), (200, "audio/mpeg", b"made mp3"))
+        self.assertEqual(darkroom.read_job(jid)["formats"], ["mp3", "ogg", "flac"])
+        with mock.patch.object(darkroom.subprocess, "run", side_effect=convert) as run:
+            for _ in range(2):                                             # made when asked for, once
+                g = client.get(f"/darkroom/api/jobs/{jid}/result?format=ogg&download=1")
+                self.assertEqual((g.mimetype, g.data), ("audio/ogg", b"made ogg"))
+            self.assertEqual(run.call_count, 1)
+            self.assertIn("-map_metadata", run.call_args.args[0])          # a game's file without the prompts in it
+        self.assertEqual(client.get(f"/darkroom/api/jobs/{jid}/result?format=flac").data, b"fLaC")
+        self.assertEqual(client.get(f"/darkroom/api/jobs/{jid}/result?format=wav").status_code, 404)
         self.assertIn(".mp3", r.headers["Content-Disposition"])
         for which in ("result?thumb=1", "input", "poster"):
             self.assertEqual(client.get(f"/darkroom/api/jobs/{jid}/{which}").status_code, 404, which)
@@ -1733,12 +1747,62 @@ class Darkroom(unittest.TestCase):
         from unittest import mock
         jid = self.post(action="music", model="instrumental", category="sfx", seconds="10", text="Regen",
                         style="film").get_json()[0]["id"]
-        reply = mock.Mock(status_code=200, content=b"mp3", headers={})
+        reply = mock.Mock(status_code=200, content=b"fLaC", headers={})
         with mock.patch.object(darkroom.requests, "post", return_value=reply) as post, \
+                mock.patch.object(darkroom, "music_file"), \
                 mock.patch.object(darkroom, "in_english", return_value="rain"):
             darkroom.run_job(jid)
         self.assertEqual(post.call_args.kwargs["json"],                    # a sound has no style
-                         {"model": "stable-audio-3-medium", "prompt": "rain", "duration": 10, "reprompt": False})
+                         {"model": "stable-audio-3-medium", "prompt": "rain", "duration": 10, "response_format": "flac",
+                          "reprompt": False})
+
+    def test_a_loop_is_made_longer_and_cut_or_left_as_it_is(self):
+        from unittest import mock
+        reply = mock.Mock(status_code=200, content=b"fLaC", headers={})
+        found = {"start": 1.0, "seconds": 29.5, "match": 0.2}
+        for effect, want in ((found, found), (RuntimeError("too short"), {"failed": True})):
+            jid = self.post(action="music", model="instrumental", style="film", seconds="30", loop="1").get_json()[0]["id"]
+
+            def make(src, dst, seconds, fade, effect=effect):
+                if isinstance(effect, Exception):
+                    raise effect
+                Path(dst).write_bytes(b"loop")
+                return effect
+            with mock.patch.object(darkroom.requests, "post", return_value=reply) as post, \
+                    mock.patch.object(darkroom, "music_file"), \
+                    mock.patch.dict(sys.modules, musicloop=mock.Mock(make=make)):
+                darkroom.run_job(jid)
+            job = darkroom.read_job(jid)
+            self.assertEqual((job["state"], job["loop"]), ("done", want))
+            self.assertEqual(post.call_args.kwargs["json"]["duration"], 42)
+            self.assertIn("no ending", post.call_args.kwargs["json"]["prompt"])
+            d = darkroom.job_path(jid)
+            self.assertEqual((d / "result.flac").read_bytes(), b"fLaC" if want.get("failed") else b"loop")
+            self.assertFalse((d / "whole.flac").exists())
+        songs = self.post(action="music", model="song", style="pop", lyrics="la", loop="1").get_json()
+        self.assertNotIn("loop", songs[0]["music"])                        # a song has a beginning and an end
+
+    def test_a_loop_is_cut_on_the_beat_and_joins(self):
+        try:
+            import numpy as np
+            import musicloop
+        except ImportError:
+            self.skipTest("no numpy")
+        rate, beat = musicloop.RATE, musicloop.RATE // 2                    # 120 bpm: phrases of 8 s
+        t = np.arange(beat) / rate
+        notes = [220, 277, 330, 440, 294, 370, 440, 587, 247, 311, 370, 494, 330, 415, 494, 659]
+        x = np.tile(np.concatenate([np.sin(2 * np.pi * f * t) * np.exp(-6 * t) for f in notes]), 5)[:36 * rate] * 0.5
+        x[-4 * rate:] *= np.linspace(1, 0, 4 * rate) ** 2                  # it fades out
+        x = np.stack([x, x], 1).astype(np.float32)
+        a, length, match = musicloop.find(x, 24, rate // 4)
+        self.assertAlmostEqual(length / rate, 24, delta=0.01)
+        self.assertLess(a + length, 33 * rate)                             # not into the ending
+        self.assertLess(match, 0.2)
+        y = musicloop.cut(x, a, length, rate // 4)
+        self.assertEqual(len(y), length)
+        self.assertLess(abs(float(y[0, 0] - y[-1, 0])), 0.1)               # no click at the join
+        with self.assertRaises(RuntimeError):
+            musicloop.find(x[:10 * rate], 60, rate // 4)
 
     def test_music_refuses_what_it_cannot_make(self):
         for form in ({"model": "song", "style": "pop"}, {"model": "song", "lyrics": "la"}, {"model": "nope"},
