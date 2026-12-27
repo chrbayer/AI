@@ -3706,9 +3706,10 @@ family in use (LTX, Qwen-Image, Z-Image, FLUX, ACE-Step, TRELLIS, Stable Audio)
 whether its author on Hugging Face has published a higher version than the one
 in use — a new version is a new repo (`Lightricks/LTX-2.6`), which the checks
 of the files in use would never see — and, for open issues that wait for a
-ComfyUI template (an LTX-2.5 picture+audio workflow for #43, say), whether
-ComfyUI's template list has it now. A line in `watch.conf` adds a family or a
-template to wait for.
+ComfyUI template (an identity workflow for LTX-2.5 for #45, say), whether
+ComfyUI's template list has it now. The LoRAs LTX-2.5 still lacks for #45 and
+#46 (in/outpainting, canny/depth/pose, identity) are watched for as new repos.
+A line in `watch.conf` adds a family, a repo or a template to wait for.
 
 ### Pruning what nothing names
 
