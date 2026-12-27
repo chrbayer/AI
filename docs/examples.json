@@ -1193,14 +1193,39 @@
         },
         {
           "id": "clips",
-          "title": "Longer clips, smoother clips, your own files",
+          "title": "Longer, smoother, larger clips, without people, your own files",
           "public": true,
-          "text": "What the buttons under a finished video do:\n\n- *Continue* takes the clip's last picture as the start of the next one: write what happens next. The picture goes on without a jump, the speed of a movement may change.\n- *Join* puts 2 to 20 videos one after the other, 10 min at most, in the order they are tapped. A continued clip brings the ones before it along. The first video sets size and frame rate; another shape gets black bars.\n- *Add music* lays a piece under it. Every clip begins its sound anew, so for one sound throughout: join first, then add music.\n- *Smoother* doubles the pictures a second, from 24 to 48, for videos up to 60 s: 40 s for a *Thorough* clip of 3 s, 70 s for a small one of 20 s. Best done last.\n- **Your own files**: below the history, and in *Join* and *Add music*, a video (up to 5 min) or music (up to 10 min) can be uploaded; for music a video's sound will do. The place a phone writes into its videos is dropped, and HDR becomes normal colours.",
+          "text": "What the buttons under a finished video do:\n\n- *Continue* takes the clip's last picture as the start of the next one: write what happens next. The picture goes on without a jump, the speed of a movement may change.\n- *Join* puts 2 to 20 videos one after the other, 10 min at most, in the order they are tapped. A continued clip brings the ones before it along. The first video sets size and frame rate; another shape gets black bars.\n- *Add music* lays a piece under it. Every clip begins its sound anew, so for one sound throughout: join first, then add music.\n- *Smoother* doubles the pictures a second, from 24 to 48, for videos up to 60 s: 40 s for a *Thorough* clip of 3 s, 70 s for a small one of 20 s. Best done last.\n- *Larger* doubles width and height, with detail made anew by LTX-2.5: for videos up to 20 s and about 1280 × 704. A *Fast* clip of 5 s takes 2½ min and then looks much like a *Thorough* one; from 1280 × 704 to 2560 × 1408 it is about 11 min for 5 s. Faces may change a little. Do it before *Smoother*, which doubles the work.\n- *Without people* empties the scene: everybody goes, with their shadows, and what they hid is made up — one person alone cannot be chosen. For videos up to 10 s, also with a moving camera: 1½ to 2½ min for a *Fast* clip of 5 s, 9 min for a *Thorough* one, 17 min for one of 8 s. A phone's video comes back smaller, at about 1300 × 750 or less; 2 s of one took 5 min. The sound stays, voices too.\n- **Your own files**: below the history, and in *Join* and *Add music*, a video (up to 5 min) or music (up to 10 min) can be uploaded; for music a video's sound will do. The place a phone writes into its videos is dropped, and HDR becomes normal colours.",
           "de": {
-            "title": "Längere und flüssigere Videos, eigene Dateien",
-            "text": "Was die Knöpfe unter einem fertigen Video tun:\n\n- *Fortsetzen* nimmt das letzte Bild des Clips als Anfang des nächsten: hinschreiben, was weiter passiert. Das Bild läuft ohne Sprung weiter, das Tempo einer Bewegung kann sich ändern.\n- *Anhängen* setzt 2 bis 20 Videos hintereinander, höchstens 10 min, in der Reihenfolge, in der man sie antippt. Ein fortgesetzter Clip bringt seine Vorgänger mit. Das erste Video bestimmt Größe und Bildrate; ein anderes Format bekommt schwarze Balken.\n- *Musik dazu* legt ein Stück darunter. Jeder Clip beginnt seinen Ton neu, für einen durchgehenden Klang also: erst anhängen, dann Musik dazu.\n- *Flüssiger* verdoppelt die Bilder pro Sekunde, von 24 auf 48, für Videos bis 60 s: 40 s für einen *gründlichen* Clip von 3 s, 70 s für einen kleinen von 20 s. Am besten zuletzt.\n- **Eigene Dateien**: unter dem Verlauf, bei *Anhängen* und bei *Musik dazu* lässt sich ein Video (bis 5 min) oder Musik (bis 10 min) hochladen; als Musik geht auch der Ton eines Videos. Der Ort, den ein Handy in seine Videos schreibt, wird entfernt, und aus HDR werden normale Farben."
+            "title": "Videos: länger, flüssiger, größer, ohne Personen, eigene Dateien",
+            "text": "Was die Knöpfe unter einem fertigen Video tun:\n\n- *Fortsetzen* nimmt das letzte Bild des Clips als Anfang des nächsten: hinschreiben, was weiter passiert. Das Bild läuft ohne Sprung weiter, das Tempo einer Bewegung kann sich ändern.\n- *Anhängen* setzt 2 bis 20 Videos hintereinander, höchstens 10 min, in der Reihenfolge, in der man sie antippt. Ein fortgesetzter Clip bringt seine Vorgänger mit. Das erste Video bestimmt Größe und Bildrate; ein anderes Format bekommt schwarze Balken.\n- *Musik dazu* legt ein Stück darunter. Jeder Clip beginnt seinen Ton neu, für einen durchgehenden Klang also: erst anhängen, dann Musik dazu.\n- *Flüssiger* verdoppelt die Bilder pro Sekunde, von 24 auf 48, für Videos bis 60 s: 40 s für einen *gründlichen* Clip von 3 s, 70 s für einen kleinen von 20 s. Am besten zuletzt.\n- *Größer* verdoppelt Breite und Höhe, die Details macht LTX-2.5 neu: für Videos bis 20 s und etwa 1280 × 704. Ein *schneller* Clip von 5 s braucht 2½ min und sieht danach fast aus wie ein *gründlicher*; von 1280 × 704 auf 2560 × 1408 sind es etwa 11 min für 5 s. Gesichter können sich leicht verändern. Besser vor *Flüssiger*, das die Arbeit verdoppelt.\n- *Ohne Personen* räumt die Szene leer: Alle verschwinden, samt Schatten, und was sie verdeckt haben, wird erfunden — eine einzelne Person lässt sich nicht auswählen. Für Videos bis 10 s, auch mit bewegter Kamera: 1½ bis 2½ min für einen *schnellen* Clip von 5 s, 9 min für einen *gründlichen*, 17 min für einen von 8 s. Ein Handyvideo kommt kleiner zurück, mit höchstens etwa 1300 × 750; 2 s davon brauchten 5 min. Der Ton bleibt, auch Stimmen.\n- **Eigene Dateien**: unter dem Verlauf, bei *Anhängen* und bei *Musik dazu* lässt sich ein Video (bis 5 min) oder Musik (bis 10 min) hochladen; als Musik geht auch der Ton eines Videos. Der Ort, den ein Handy in seine Videos schreibt, wird entfernt, und aus HDR werden normale Farben."
           },
-          "media": []
+          "media": [
+            {
+              "file": "bench:darkroom/video_people.jpg",
+              "caption": "Before",
+              "caption_de": "Vorher",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/video_people_gone.jpg",
+              "caption": "Without people",
+              "caption_de": "Ohne Personen",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/video_small.jpg",
+              "caption": "640 × 352 (detail)",
+              "caption_de": "640 × 352 (Ausschnitt)",
+              "public": true
+            },
+            {
+              "file": "bench:darkroom/video_double.jpg",
+              "caption": "Larger: 1280 × 704",
+              "caption_de": "Größer: 1280 × 704",
+              "public": true
+            }
+          ]
         },
         {
           "id": "create",

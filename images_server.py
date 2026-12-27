@@ -30,6 +30,10 @@
                                   ComfyUI's output/llmctl-api/: there is no temp node for video
     POST /v1/video/smooth         multipart: "video", "multiplier" (2-4): the MP4 with that many
                                   times the pictures a second (Google's FILM), its sound kept
+    POST /v1/video/upscale        multipart: "video", "prompt", "seed": the MP4 twice as large,
+                                  the detail made by LTX-2.5; its sound kept
+    POST /v1/video/clean          multipart: "video", "prompt", "seed": the MP4 without the
+                                  people in it (LTX-2.5's clean plate); its sound kept
     GET  /v1/progress/<name>      how far the request is that was sent with X-Request-Id: <name>:
                                   "phase" (waiting|loading|steps|finishing), "share" 0-1, "step", "steps"
     POST /v1/images/check         image (+ prompt, max_area): the artifacts a vision model sees,
@@ -1686,38 +1690,74 @@ def clips():
 SMOOTH, SMOOTH_WORKFLOW = "film-interpolation", "Video Frame Interpolation (FILM)"
 
 
-def smooth_workflow():
-    path = Path(ARGS.api) / "video" / f"{SMOOTH_WORKFLOW}.json"
+# A video made again by LTX-2.5 with one of its IC-LoRAs, as long and as large as
+# it comes: 8n + 1 pictures, sides that divide by 32. path → (model, workflow)
+VIDEO_EDITS = {
+    "upscale": ("ltx-25-video-upscale", "LTX-2.5 Video Upscale x2 (int8, distilled)"),
+    "clean": ("ltx-25-video-clean", "LTX-2.5 Video Clean Plate (int8, distilled)"),
+}
+
+
+def video_workflow(stem):
+    path = Path(ARGS.api) / "video" / f"{stem}.json"
     return path if path.is_file() else None
+
+
+def video_graph(name, stem):
+    """The graph of a workflow that takes the request's video, the video in its place."""
+    if "video" not in request.files:
+        raise Refused("video is required, as a file")
+    path = video_workflow(stem)
+    if path is None:
+        raise Refused(f"the workflow '{stem}' is not there")
+    graph = json.loads(path.read_text())
+    lacking = missing_models(graph)
+    if lacking:
+        raise Refused(f"'{name}' needs models ComfyUI does not have: {', '.join(lacking)} "
+                      f"— llmctl download comfy \"{stem}\"")
+    clip_node(graph, "LoadVideo", "Load Video")["inputs"]["file"] = upload(request.files["video"].read(), ".mp4")
+    return graph
 
 
 @app.post("/v1/video/smooth")
 def smooth():
     """A video with `multiplier` times the pictures a second, just as long; its sound stays."""
     def go():
-        if "video" not in request.files:
-            raise Refused("video is required, as a file")
         try:
             times = int(request.form.get("multiplier") or 2)
         except ValueError:
             times = 0
         if not 2 <= times <= 4:
             raise Refused("multiplier is 2 to 4")
-        path = smooth_workflow()
-        if path is None:
-            raise Refused(f"the workflow '{SMOOTH_WORKFLOW}' is not there")
-        graph = json.loads(path.read_text())
-        lacking = missing_models(graph)
-        if lacking:
-            raise Refused(f"'{SMOOTH}' needs models ComfyUI does not have: {', '.join(lacking)} "
-                          f"— llmctl download comfy \"{path.stem}\"")
+        graph = video_graph(SMOOTH, SMOOTH_WORKFLOW)
         t0 = time.time()
-        clip_node(graph, "LoadVideo", "Load Video")["inputs"]["file"] = upload(request.files["video"].read(), ".mp4")
         clip_node(graph, "PrimitiveInt", "Int (Multiplier)")["inputs"]["value"] = times
         clip_node(graph, "SaveVideo", "Save Video")["inputs"]["filename_prefix"] = "llmctl-api/smooth"
         clip = made_video(graph)
         app.logger.info("smooth %d×: %.1f s", times, time.time() - t0)
         return Response(clip, mimetype="video/mp4", headers={"X-Model": SMOOTH})
+    return handle(go)
+
+
+@app.post("/v1/video/<any(upscale, clean):what>")
+def video_edit(what):
+    """The video twice as large, or without the people in it; its sound stays."""
+    def go():
+        name, stem = VIDEO_EDITS[what]
+        try:
+            seed = int(request.form.get("seed") or random.randrange(2**48))
+        except ValueError:
+            raise Refused("seed is a whole number") from None
+        graph = video_graph(name, stem)
+        t0 = time.time()
+        prompt = (request.form.get("prompt") or "").strip()
+        if prompt:                                # else the workflow's own
+            clip_node(graph, "PrimitiveStringMultiline", "Prompt")["inputs"]["value"] = prompt
+        set_seed(graph, seed)
+        clip_node(graph, "SaveVideo", "Save Video")["inputs"]["filename_prefix"] = f"llmctl-api/{what}"
+        clip = made_video(graph)
+        app.logger.info("video %s: %.1f s, seed %d", what, time.time() - t0, seed)
+        return Response(clip, mimetype="video/mp4", headers={"X-Model": name, "X-Seed": str(seed)})
     return handle(go)
 
 
@@ -1741,10 +1781,12 @@ def models():
             if not missing_models(json.loads(path.read_text())):
                 data[name] = {"id": name, "object": "model", "owned_by": "comfyui",
                               "endpoints": ["/v1/video/clips"], "parameters": ["seconds", "quality"]}
-        path = smooth_workflow()
-        if path and not missing_models(json.loads(path.read_text())):
-            data[SMOOTH] = {"id": SMOOTH, "object": "model", "owned_by": "comfyui",
-                            "endpoints": ["/v1/video/smooth"], "parameters": ["multiplier"]}
+        for name, stem, end, takes in [(SMOOTH, SMOOTH_WORKFLOW, "smooth", ["multiplier"])] + [
+                (name, stem, what, ["prompt", "seed"]) for what, (name, stem) in VIDEO_EDITS.items()]:
+            path = video_workflow(stem)
+            if path and not missing_models(json.loads(path.read_text())):
+                data[name] = {"id": name, "object": "model", "owned_by": "comfyui",
+                              "endpoints": [f"/v1/video/{end}"], "parameters": takes}
         return jsonify({"object": "list", "data": list(data.values())})
     return handle(go)
 

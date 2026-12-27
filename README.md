@@ -2305,6 +2305,23 @@ llmctl update comfy --master          # master instead of the releases (download
   loads nothing. 1 s at 1024×576 with both on: 1536×864 at 48 fps in 408 s.
   For a clip made already, or a whole music video, the two workflows above
   take the video file.
+- **A video made again by LTX-2.5** (#45, #46). Lightricks' own IC-LoRAs take a
+  whole video as the guide; ComfyUI's core nodes run them (*LTXV Add Guide* with
+  *Get IC-LoRA Parameters*), no node pack needed.
+  `LTX-2.5 Video Upscale x2 (int8, distilled)` doubles the size: LTX's latent
+  upscaler, then only the last two steps with the Pixel Spatial Upscaler. 3 s
+  from 960×544 to 1920×1088 took 241 s; all eight steps took 565 s and looked
+  hardly better, SeedVR2 needs about 30 min for it. Detail is made up: a face's
+  likeness to its photo went from 0.77 to 0.70 (the same person from 0.36).
+  `LTX-2.5 Video Clean Plate (int8, distilled)` takes all people out, shadows
+  included: a walker in a park, a crowded market street, the same with a
+  panning camera. Both LoRAs (0.3 GB each) are gated: accept the licence on
+  their Hugging Face pages first.
+  Tried and left out, with the 2.5 model: the In/Outpainting LoRA (made for
+  LTX-2.3) with a mask from SAM 3 — asked for a woman in a yellow raincoat it
+  gave a green suit or other clothes, and where a man was to go it put somebody
+  else —, and Ingredients, which is to keep a person from a reference sheet:
+  five of six clips just showed the sheet, moving.
 - **Speech in ComfyUI.** [ComfyUI-Qwen-TTS](https://github.com/flybirdxx/ComfyUI-Qwen-TTS)
   brings Qwen3-TTS; two workflows use it. `Qwen3-TTS Stimme entwerfen` designs
   a voice from a description (VoiceDesign), `Qwen3-TTS Stimme klonen` speaks in
@@ -2631,6 +2648,20 @@ with Google's FILM, through the image API's `/v1/video/smooth` (`video`,
 1280×704. ComfyUI holds every picture of a video in memory, so Darkroom sends
 it in parts of at most 240, each beginning with the last picture of the one
 before. The sound is copied as it is. Join first, smooth afterwards.
+
+*Larger* (*Größer*) and *Without people* (*Ohne Personen*) have LTX-2.5 make a
+clip again, through the image API's `/v1/video/upscale` and `/v1/video/clean`
+(`video`, optionally `prompt` and `seed`): twice as wide and high, or with
+everybody in it gone. The model takes sides that divide by 32 and 8n + 1
+pictures; Darkroom fits the clip to that and the result back to the size and
+length it had. *Larger* takes up to 20 s, in passes of at most 121 pictures
+that share 8, faded into each other — an 8 s clip from 640×352 took 227 s, and
+the joint cannot be measured in the steps from picture to picture. *Without
+people* takes up to 10 s in one pass: what the people hid is made up, and two
+passes would make up two different things. *Larger* is offered up to a million
+pixels, 1280×704 for instance; for *Without people* a larger video, a phone's,
+is brought down to that, and a long one further: to what 8 s at 1280×704 are,
+which took 17 min.
 
 **How far a job is.** A running job shows ComfyUI's own count of its steps: a
 bar and percentage in the viewer and the history, *Step 3 of 8* in the viewer,

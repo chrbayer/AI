@@ -727,6 +727,8 @@ textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg)
     <button type="button" class="hidden" id="vScore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M10 18V6l10-2v12"/></svg><span></span></button>
     <button type="button" class="hidden" id="vGoOn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5v14l9-7zM18 5v14"/></svg>Fortsetzen</button>
     <button type="button" class="hidden" id="vSmooth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9c3-4 6-4 9 0s6 4 9 0M3 16c3-4 6-4 9 0s6 4 9 0"/></svg>Flüssiger</button>
+    <button type="button" class="hidden" id="vDouble"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>Größer</button>
+    <button type="button" class="hidden" id="vClean"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6M15 15l6 6M21 15l-6 6"/></svg>Ohne Personen</button>
     <button type="button" class="hidden" id="vJoin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="7" height="10" rx="1"/><rect x="14" y="7" width="7" height="10" rx="1"/><path d="M10 12h4"/></svg>Anhängen</button>
     <button type="button" id="vAgain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Nochmal</button>
     <button type="button" id="vDelete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>Löschen</button>
@@ -849,7 +851,7 @@ const $ = (id) => document.getElementById(id);
 const API = "/darkroom/api";
 const S = {
   comfy: "down", message: "", mode: "edit", unc: false,
-  actions: [], editModels: [], genModels: [], aspects: [],
+  videoEdits: {}, actions: [], editModels: [], genModels: [], aspects: [],
   action: null, quality: "fast", editModel: "qwen-image-21-turbo", sides: "wide",
   genModel: "z-image-turbo", aspect: "1:1", count: 1, variants: 1, clipSeconds: [], seconds: 5, style: "watercolour", keep: "0", voice: null, voiceMax: 10, voices: [], songMax: 30, songStyles: [], songVoices: [],
   songStyle: recall("songStyle") || "", songVoice: recall("songVoice") || "", songSeconds: 20, speakVoice: recall("speakVoice") || "", cloneRef: null, groups: [], styles: [], genSeconds: 5, genQuality: "fast",
@@ -938,7 +940,7 @@ const EN = {
   "Oben die neue Szene beschreiben: Ort, Kleidung, Haltung, Licht. Das Gesicht kommt von der Vorlage, am besten groß und scharf zu sehen. Ohne Angabe bleibt manchmal auch ihre Haltung.": "Describe the new scene above: place, clothes, pose, light. The face comes from the reference, best seen large and sharp. Unless you name a pose, its pose may stay as well.",
   "Regler": "Sliders", "Helligkeit, Kontrast, Farbe": "Brightness, contrast, colour", "Helligkeit": "Brightness", "Kontrast": "Contrast", "Sättigung": "Saturation", "Wärme": "Warmth",
   "Zurücksetzen": "Reset", "Vorher (halten)": "Before (hold)", "Übernehmen": "Apply", "Vorschau": "Preview",
-  "Flüssiger": "Smoother", "Fortschritt": "Progress", "Modelle werden geladen …": "Loading the models …", "Wird fertiggestellt …": "Finishing …",
+  "Flüssiger": "Smoother", "Größer": "Larger", "Ohne Personen": "Without people", "Fortschritt": "Progress", "Modelle werden geladen …": "Loading the models …", "Wird fertiggestellt …": "Finishing …",
   "ComfyUI ist noch mit etwas anderem beschäftigt.": "ComfyUI is still busy with something else.", "{p} % · {t}": "{p} % · {t}",
   "Fortsetzen": "Continue", "Aneinanderhängen": "Join", "Anhängen": "Join", "＋ Eigene Datei": "＋ Own file", "＋ Eigenes Video": "＋ Own video", "＋ Eigenes Video oder Musik hochladen": "＋ Upload a video or music of your own",
   "In der Reihenfolge antippen, in der sie laufen sollen.": "Tap them in the order they should run.", "Noch ein Video wählen": "Choose another video", "{n} Videos aneinanderhängen · {d}": "Join {n} videos · {d}",
@@ -1161,7 +1163,7 @@ async function loadActions() {
   secondsChips("seconds", (n) => { S.seconds = n; renderEdit(); });
   secondsChips("genSeconds", (n) => { S.genSeconds = n; renderGen(); });
   S.groups = r.groups || []; S.styles = r.styles || []; S.voiceMax = r.voice_max || 10; S.voices = r.voices || [];
-  S.smooth = !!r.smooth; S.smoothMax = r.smooth_max || 60; S.songMax = r.song_max || 60; S.songStyles = r.song_styles || []; S.songVoices = r.song_voices || [];
+  S.smooth = !!r.smooth; S.smoothMax = r.smooth_max || 60; S.videoEdits = r.video_edits || {}; S.songMax = r.song_max || 60; S.songStyles = r.song_styles || []; S.songVoices = r.song_voices || [];
   $("lyrics").maxLength = r.lyrics_max || 600; renderSong();
   $("speakText").maxLength = r.speak_max || 150; renderSpeak(); S.expand = !!r.expand;
   const box = $("actions"); box.innerHTML = "";
@@ -2693,6 +2695,10 @@ function openViewer(id, all) {
   show("vGoOn", done && !!job.video && S.actions.some((x) => x.id === "animate" && x.available !== false));
   show("vJoin", done && !!job.video);
   show("vSmooth", done && !!job.video && !job.smooth && S.smooth && job.seconds <= S.smoothMax);
+  for (const [b, what] of [["vDouble", "double"], ["vClean", "clean"]]) {
+    const most = S.videoEdits[what], size = job.result_size || [0, 0];
+    show(b, done && !!job.video && job.action !== what && !!most && job.seconds <= most[0] && (!most[1] || size[0] * size[1] <= most[1]));
+  }
   show("vAgain", job.action === "generate" || !!job.music && job.action === "music" || S.actions.some((x) => x.id === job.action));
   show("vSing", done && !!job.music && !!job.music.lyrics && S.actions.some((x) => x.id === "sing" && x.available !== false));
   show("vScore", done && !!(job.music || job.video));
@@ -2759,7 +2765,7 @@ function info(job) {
   if (job.model_label) parts.push(job.model_label);
   if (job.ref) parts.push(t(job.ref === "style" ? "Gleicher Stil" : "Gleiche Person"));
   if (job.adjust) parts.push(toneText(job.adjust));
-  if (!["score", "join", "own", "smooth", "adjust"].includes(job.action) && (job.video || (!job.model_label && job.action !== "generate"))) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
+  if (!["score", "join", "own", "smooth", "double", "clean", "adjust"].includes(job.action) && (job.video || (!job.model_label && job.action !== "generate"))) parts.push(t(job.quality === "best" ? "gründlich" : "schnell"));
   if (job.uncensored) parts.push(t("unzensiert"));
   if (job.started && job.finished) parts.push(elapsed(job));
   if (job.action === "check") return (job.artifacts.length ? t("{n} Stelle(n) gefunden – abwählen, was gesund ist", { n: job.artifacts.length })
@@ -3552,13 +3558,13 @@ $("scoreFile").onchange = async (e) => {
   const pick = S.score && S.score.pick, job = await uploadOwn(e.target, pick);
   if (job && S.score && S.score.pick === pick) { S.score[pick] = job.id; await fillScore(pick); }
 };
-$("vSmooth").onclick = async () => {
-  const fd = new FormData(); fd.append("action", "smooth"); fd.append("video", S.viewing.id);
-  $("vSmooth").disabled = true;
+for (const [b, what] of [["vSmooth", "smooth"], ["vDouble", "double"], ["vClean", "clean"]]) $(b).onclick = async () => {
+  const fd = new FormData(); fd.append("action", what); fd.append("video", S.viewing.id);
+  $(b).disabled = true;
   try {
     const [job] = await api("/jobs", { method: "POST", body: fd });
     await refreshJobs(); schedule(); closeViewer(); openViewer(job.id);
-  } catch (e) { toast(e.message, 4000); } finally { $("vSmooth").disabled = false; }
+  } catch (e) { toast(e.message, 4000); } finally { $(b).disabled = false; }
 };
 $("vGoOn").onclick = goOn; $("vJoin").onclick = () => openJoin(jobById(S.viewing.id));
 $("joinClose").onclick = $("joinBg").onclick = closeJoin; $("joinOk").onclick = makeJoin;

@@ -590,7 +590,9 @@ EN = {
     "Die Hilfe ist nicht installiert (docs/help)": "The help is not installed (docs/help)",
     # what a job keeps
     "Erzeugt": "Created", "Fehlersuche": "Find flaws", "Repariert": "Repaired", "Form behalten": "Keep shape",
-    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "Aneinandergehängt": "Joined", "Flüssiger": "Smoother", "Startbild …": "First picture …", "Regler": "Sliders", "Bitte erst einen Regler verschieben": "Please move a slider first", "Das hat nicht geklappt": "That did not work", "Das Video ist schon flüssig": "The video is smooth already", "Das Video ist nicht flüssiger geworden": "The video did not become smoother", "Eigenes Video": "Own video", "Eigene Musik": "Own music",
+    "mit Endbild": "with end picture", "Abgebrochen": "Cancelled", "Aneinandergehängt": "Joined", "Flüssiger": "Smoother", "Größer": "Larger", "Ohne Personen": "Without people",
+    "Das Video ist schon groß": "The video is large already",
+    "Das Video kam zu kurz zurück": "The video came back too short", "Startbild …": "First picture …", "Regler": "Sliders", "Bitte erst einen Regler verschieben": "Please move a slider first", "Das hat nicht geklappt": "That did not work", "Das Video ist schon flüssig": "The video is smooth already", "Das Video ist nicht flüssiger geworden": "The video did not become smoother", "Eigenes Video": "Own video", "Eigene Musik": "Own music",
     "keine Datei": "no file", "das ist kein Video, das der Server lesen kann": "that is no video the server can read",
     "das ist weder Video noch Musik, die der Server lesen kann": "that is neither video nor music the server can read",
     "Die Datei lässt sich nicht lesen": "The file cannot be read", "die Datei ist zu groß": "the file is too large",
@@ -1174,6 +1176,8 @@ def run_clip(job, d):
     """A video job: the clip from the image API, and a still of it for the list."""
     if job["action"] == "smooth":
         return run_smooth(job, d)
+    if job["action"] in VIDEO_EDITS:
+        return run_video_edit(job, d)
     if ACTIONS.get(job["action"], {}).get("song"):
         return run_song(job, d)
     jid = job["id"]
@@ -1579,6 +1583,104 @@ def run_smooth(job, d):
     poster(d)
     update_job(jid, state="done", finished=time.time(), phase=None)
     app.logger.info("job %s smooth: %d part(s), %.0f s", jid, len(cuts), time.time() - job["started"])
+
+
+# Größer and Ohne Personen: the video made again by LTX-2.5 with one of its own
+# adapters. Of the image API's endpoint, the entry's name, the longest video in
+# seconds, pixels a picture may have, pictures one pass takes, and what it
+# costs, measured: M million pixels in all pictures of the result take
+# a·M + b·M² seconds. "all": the most of them in one pass (8 s at 1280×704, 17 min).
+VIDEO_EDITS = {
+    "double": {"path": "upscale", "model": "ltx-25-video-upscale", "label": "Größer", "scale": 2,
+               "seconds": 20, "pixels": 1_000_000, "part": 121, "cost": (1.3, 0)},
+    "clean": {"path": "clean", "model": "ltx-25-video-clean", "label": "Ohne Personen", "scale": 1,
+              "seconds": 10, "pixels": 1_000_000, "part": 10**6, "all": 173_000_000, "cost": (3.6, 0.012)},
+}
+EDIT_FADE = 8                                      # pictures two passes share, faded into each other
+
+
+def video_edit_job(f):
+    what = VIDEO_EDITS[f["action"]]
+    clip = read_job(f.get("video") or "")
+    if clip is None or not visible(clip) or clip["state"] != "done" or not clip.get("video"):
+        raise Refused("das Video gibt es nicht (mehr)")
+    src = job_path(clip["id"]) / "result.mp4"
+    info = probe(src)
+    if not info["video"]:
+        raise RuntimeError("a clip without a picture")
+    if info["seconds"] > what["seconds"] + 1:
+        raise Refused(f"Höchstens {what['seconds']} Sekunden")
+    w, h = int(info["video"]["width"]), int(info["video"]["height"])
+    if w * h > what["pixels"] and what["scale"] > 1:
+        raise Refused("Das Video ist schon groß")
+    count = info["seconds"] * rate_of(info["video"])[1]
+    most = min(what["pixels"], what.get("all", math.inf) / count)
+    k = min(1, math.sqrt(most / (w * h)))                          # a phone's video comes back smaller
+    size = [int(v * k * what["scale"]) // 2 * 2 for v in (w, h)]
+    load, (a, b) = count * size[0] * size[1] / 1e6, what["cost"]
+    return new_job({"action": f["action"], "label": what["label"], "text": clip.get("text") or "", "video": True, "png": False,
+                    "seconds": clip.get("seconds") or max(1, round(info["seconds"])), "result_size": size,
+                    "smooth": bool(clip.get("smooth")), "model": what["model"], "model_label": "LTX-2.5", "parent": clip["id"],
+                    "usual": round(40 + a * load + b * load * load)},
+                   [("source.mp4", src)])
+
+
+def edit_cuts(count, part):
+    """The passes over `count` pictures, (first, end): `part` at most each, two
+    neighbours sharing EDIT_FADE, all about as long."""
+    n = 1 if count <= part else -(-(count - EDIT_FADE) // (part - EDIT_FADE))
+    each = (count + (n - 1) * EDIT_FADE) / n
+    return [(round(i * (each - EDIT_FADE)), count if i + 1 == n else round(i * (each - EDIT_FADE) + each)) for i in range(n)]
+
+
+def run_video_edit(job, d):
+    """The video through LTX-2.5, in passes where it is long, faded into each
+    other; in the size and length it had (or twice the size), with its own sound."""
+    jid, src, what = job["id"], d / "source.mp4", VIDEO_EDITS[job["action"]]
+    info = probe(src)
+    film = info["video"]
+    rate, fps = rate_of(film)
+    count = int(film.get("nb_frames") or 0) or round(info["seconds"] * fps)
+    w, h = (max(64, round(v / what["scale"] / 32) * 32) for v in job["result_size"])       # what the model takes
+    cuts = edit_cuts(count, what["part"])
+    files, seed = [], str(random.randrange(2**48))
+    try:
+        for i, (a, b) in enumerate(cuts):
+            check_cancel(jid)
+            if len(cuts) > 1:
+                update_job(jid, phase=f"Abschnitt {i + 1} von {len(cuts)} …", part=[i + 1, len(cuts)])
+            piece = d / f"part{i + 1}.mp4"
+            files.append(piece)
+            full = max(9, -(-(b - a - 1) // 8) * 8 + 1)                                # it counts 8n + 1
+            ffmpeg("-i", src, "-map", "0:v:0", "-vf", f"trim=start_frame={a}:end_frame={b},setpts=N/({rate})/TB,scale={w}:{h}:flags=lanczos,"
+                   f"setsar=1,tpad=stop_mode=clone:stop={full - (b - a)}", "-r", rate, "-frames:v", full, "-c:v", "libx264", "-crf", "8",
+                   "-preset", "veryfast", "-pix_fmt", "yuv420p", piece)
+            with piece.open("rb") as fh:
+                r = requests.post(f"{ARGS.api}/v1/video/{what['path']}", timeout=ARGS.timeout, headers=named(job),
+                                  data={"seed": seed}, files={"video": ("part.mp4", fh, "video/mp4")})
+            if r.status_code != 200:
+                raise RuntimeError(api_error(r))
+            piece.write_bytes(r.content)
+            if int((probe(piece)["video"] or {}).get("nb_frames") or 0) < b - a:
+                raise RuntimeError("Das Video kam zu kurz zurück")
+        check_cancel(jid)
+        size = "{}:{}".format(*job["result_size"])
+        graph = "".join(f"[{i}:v:0]trim=end_frame={b - a},settb=1/90000,setpts=N/({rate})/TB,fps={rate},scale={size}:flags=lanczos,setsar=1,"
+                        f"format=yuv420p[v{i}];" for i, (a, b) in enumerate(cuts))
+        last = "v0"
+        for i, (a, _) in enumerate(cuts[1:], 1):
+            graph += f"[{last}][v{i}]xfade=transition=fade:duration={EDIT_FADE / fps:.6f}:offset={a / fps:.6f}[x{i}];"
+            last = f"x{i}"
+        graph += f"[{last}]tpad=stop_mode=clone:stop=2,trim=end_frame={count}[v]"
+        ffmpeg(*(x for p in files for x in ("-i", p)), "-i", src, "-filter_complex", graph, "-map", "[v]",
+               "-map", f"{len(cuts)}:a:0?", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-c:a", "copy",
+               "-map_metadata", "-1", "-movflags", "+faststart", d / "result.mp4", timeout=900)
+    finally:
+        for p in (*files, src):
+            p.unlink(missing_ok=True)
+    poster(d)
+    update_job(jid, state="done", finished=time.time(), phase=None, seed=seed)
+    app.logger.info("job %s %s: %d pass(es), %.0f s", jid, job["action"], len(cuts), time.time() - job["started"])
 
 
 def own_job(f):
@@ -2711,6 +2813,7 @@ def actions():
                     "song_styles": [[k, tr(v[0])] for k, v in SONG_STYLES.items()],
                     "song_voices": [[k, tr(v[0])] for k, v in SONG_VOICES.items()],
                     "music": music_offer(avail), "smooth": avail(SMOOTH) is not False, "smooth_max": SMOOTH_SECONDS,
+                    "video_edits": {k: [v["seconds"], v["pixels"] if v["scale"] > 1 else 0] for k, v in VIDEO_EDITS.items() if avail(v["model"]) is not False},
                     "variants_max": VARIANTS_MAX, "expand": bool(getattr(ARGS, "expand_slot", 0)),
                     "groups": [tr(g) for g, _ in GROUPS], "styles": [[k, tr(v[0])] for k, v in STYLES.items()]})
 
@@ -3005,12 +3108,12 @@ def make_jobs():
             return jsonify([public(j) for j in jobs])
         if action == "music":
             return jsonify([public(j) for j in music_jobs(f, text)])
-        if action in ("score", "join", "own", "smooth", "adjust"):
+        if action in ("score", "join", "own", "smooth", "adjust", *VIDEO_EDITS):
             try:
-                return jsonify([public({"score": score_job, "join": join_job, "own": own_job, "smooth": smooth_job, "adjust": adjust_job}[action](f))])
+                return jsonify([public({"score": score_job, "join": join_job, "own": own_job, "smooth": smooth_job, "adjust": adjust_job}.get(action, video_edit_job)(f))])
             except (RuntimeError, OSError, subprocess.SubprocessError) as e:
                 app.logger.warning("%s: %s", action, e)
-                return error("Die Datei lässt sich nicht lesen" if action in ("own", "smooth") else "Das hat nicht geklappt" if action == "adjust" else "Das Zusammenfügen hat nicht geklappt", 500)
+                return error("Die Datei lässt sich nicht lesen" if action in ("own", "smooth", *VIDEO_EDITS) else "Das hat nicht geklappt" if action == "adjust" else "Das Zusammenfügen hat nicht geklappt", 500)
         if action in ("check", "repair"):
             return jsonify([public(repair_job(action, f))])
         if action in RECIPES:

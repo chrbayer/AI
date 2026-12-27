@@ -41,6 +41,11 @@ BIREFNET = "4d000788a9698c7f8d67c8c6ce2b40c768f5b909"
 FLORENCE = "21a599d414c4d928c9032694c424fb94458e3594"
 SAM3 = "ea8e153c669a0284a496c0ec65a53b8e4f5ca7e7"
 MODELS = {   # file -> (directory, url), for the loader nodes' download entries
+    # Lightricks' own IC-LoRAs for LTX-2.5; gated: accept the licence on Hugging Face once
+    "ltx-2.5-22b-ic-lora-pixel-spatial-upscaler-x2-1.0.safetensors": ("loras",
+        f"{HF}/Lightricks/LTX-2.5-22b-IC-LoRA-Pixel-Spatial-Upscaler/resolve/main/ltx-2.5-22b-ic-lora-pixel-spatial-upscaler-x2-1.0.safetensors"),
+    "ltx-2.5-22b-ic-lora-clean-plate-1.0.safetensors": ("loras",
+        f"{HF}/Lightricks/LTX-2.5-22b-IC-LoRA-Clean-Plate/resolve/main/ltx-2.5-22b-ic-lora-clean-plate-1.0.safetensors"),
     # Hybrid Demucs (torchaudio's HDEMUCS_HIGH_MUSDB_PLUS), for Singing voice alone
     "hdemucs_high_trained.pt": ("audio_separation",
         "https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt"),
@@ -985,7 +990,68 @@ def three_d():
     return g
 
 
+def video_edit(lora, prompt, sigmas, sampler, prefix, double=False):
+    """A video made again by LTX-2.5 with one of its IC-LoRAs, the video itself
+    as the guide: as long as it is (8n + 1 pictures) and as large (sides that
+    divide by 32), its own sound kept. `double`: twice as large — LTX's latent
+    upscaler, then only the last two steps with the guide beside them. All
+    eight took 565 s for 3 s of video instead of 241, for hardly more detail."""
+    N = lambda cls, name=None, **i: {"class_type": cls, "inputs": i, "_meta": {"title": name or cls}}
+    g = {
+        "1": N("LoadVideo", "Load Video", file="video.mp4"),
+        "2": N("GetVideoComponents", video=["1", 0]),
+        "3": N("GetImageSize", image=["2", 0]),
+        "4": N("UNETLoader", unet_name="ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors", weight_dtype="default"),
+        "5": N("LoraLoaderModelOnly", lora_name=lora, strength_model=1.0, model=["4", 0]),
+        "6": N("GetICLoRAParameters", iclora_model=["5", 0]),
+        "7": N("CLIPLoader", clip_name="gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors", type="ltxv", device="default"),
+        "8": N("VAELoader", "Video VAE", vae_name="ltx-2.5-video-vae-bf16.safetensors"),
+        "9": N("VAELoader", "Audio VAE", vae_name="ltx-2.5-audio-vae-bf16.safetensors"),
+        "10": N("PrimitiveStringMultiline", "Prompt", value=prompt),
+        "11": N("CLIPTextEncode", "Positive", text=["10", 0], clip=["7", 0]),
+        "12": N("CLIPTextEncode", "Negative", text="", clip=["7", 0]),
+        "13": N("LTXVConditioning", frame_rate=["2", 2], positive=["11", 0], negative=["12", 0]),
+        "14": N("EmptyLTXVLatentVideo", width=["3", 0], height=["3", 1], length=["3", 2], batch_size=1),
+        "15": N("LTXVAddGuide", "The video as the guide", positive=["13", 0], negative=["13", 1], vae=["8", 0], latent=["14", 0],
+                image=["2", 0], frame_idx=0, strength=1.0, iclora_parameters=["6", 0]),
+        # the model makes picture and sound together; the sound is thrown away
+        "16": N("LTXVEmptyLatentAudio", frames_number=["3", 2], frame_rate=24, batch_size=1, audio_vae=["9", 0]),
+        "17": N("LTXVConcatAVLatent", video_latent=["15", 2], audio_latent=["16", 0]),
+        "18": N("RandomNoise", noise_seed=42),
+        "19": N("KSamplerSelect", sampler_name=sampler),
+        "20": N("ManualSigmas", sigmas=sigmas),
+        "21": N("CFGGuider", model=["5", 0], positive=["15", 0], negative=["15", 1], cfg=1.0),
+        "22": N("SamplerCustomAdvanced", noise=["18", 0], guider=["21", 0], sampler=["19", 0], sigmas=["20", 0], latent_image=["17", 0]),
+        "23": N("LTXVSeparateAVLatent", av_latent=["22", 0]),
+        "24": N("LTXVCropGuides", positive=["15", 0], negative=["15", 1], latent=["23", 0]),
+        "25": N("VAEDecodeTiled", samples=["24", 2], vae=["8", 0], tile_size=512, overlap=64, temporal_size=64, temporal_overlap=16),
+        "26": N("CreateVideo", images=["25", 0], audio=["2", 1], fps=["2", 2]),
+        "27": N("SaveVideo", "Save Video", video=["26", 0], filename_prefix=prefix, format="auto", codec="auto"),
+    }
+    if double:
+        g["28"] = N("VAEEncodeTiled", pixels=["2", 0], vae=["8", 0], tile_size=512, overlap=64, temporal_size=64, temporal_overlap=16)
+        g["29"] = N("LatentUpscaleModelLoader", model_name="ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors")
+        g["14"] = N("LTXVLatentUpsampler", samples=["28", 0], upscale_model=["29", 0], vae=["8", 0])
+    return g
+
+
+def video_double():
+    return video_edit("ltx-2.5-22b-ic-lora-pixel-spatial-upscaler-x2-1.0.safetensors",
+                      "Photorealistic, sharp, fine natural detail.", "0.7250, 0.4219, 0.0", "euler", "video/LTX-2.5_x2", double=True)
+
+
+def video_clean():
+    return video_edit("ltx-2.5-22b-ic-lora-clean-plate-1.0.safetensors",
+                      "An empty clean plate of the exact same scene as the source video, with identical background, objects, "
+                      "camera movement and lighting. No people, no humans, no figures, and no body parts such as heads, arms, "
+                      "hands or legs anywhere in the frame. No cast shadows or reflections of people. Photorealistic footage, "
+                      "high detail. Keep everything else intact.",
+                      "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0", "euler_ancestral", "video/LTX-2.5_clean")
+
+
 WORKFLOWS = {
+    "LTX-2.5 Video Upscale x2 (int8, distilled)": video_double,
+    "LTX-2.5 Video Clean Plate (int8, distilled)": video_clean,
     "LTX-2.5 Video (int8, distilled)": video_finish(lambda: from_base("ltx_i2v")),
     "Pixal3D TRELLIS.2 Image to Model (int8)": three_d,
     "LTX-2.5 Chain (int8, distilled, 4 clips)": video_finish(chain),

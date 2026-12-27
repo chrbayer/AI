@@ -2229,6 +2229,57 @@ class Darkroom(unittest.TestCase):
         with mock.patch.object(darkroom, "SMOOTH_SECONDS", 2):
             self.assertEqual(self.post(action="smooth", video=d.name).status_code, 400)
 
+    @unittest.skipIf(shutil.which("ffmpeg") is None, "needs ffmpeg")
+    def test_a_video_twice_as_large_or_without_people(self):
+        import subprocess
+        from unittest import mock
+        d = darkroom.job_path("20260101-000000-dddddd")
+        d.mkdir(parents=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=150x100:rate=24:duration=4", "-f", "lavfi",
+                        "-i", "sine=duration=4", str(d / "result.mp4")], check=True)
+        darkroom.write_job({"id": d.name, "state": "done", "created": 1, "label": "x", "action": "x", "video": True, "seconds": 4, "text": "Wellen"})
+        got = []
+
+        def post(url, headers=None, data=None, files=None, timeout=None):
+            path = Path(self.tmp.name) / "in.mp4"
+            path.write_bytes(files["video"][1].read())
+            film = darkroom.probe(path)["video"]
+            got.append((url, film["width"], film["height"], int(film["nb_frames"]), film["avg_frame_rate"]))
+            return mock.Mock(status_code=200, content=path.read_bytes())
+        for action, end, size, part, passes in (("double", "upscale", [300, 200], 50, [41, 41, 41]), ("clean", "clean", [150, 100], 10**6, [97])):
+            got.clear()
+            with mock.patch.dict(darkroom.VIDEO_EDITS[action], part=part), mock.patch.object(darkroom.requests, "post", side_effect=post), \
+                 mock.patch.object(darkroom, "notify"):
+                r = self.post(action=action, video=d.name)
+                self.assertEqual(r.status_code, 200, r.get_json())
+                job = r.get_json()[0]
+                self.assertEqual((job["state"], job["text"], job["parent"], job["result_size"]), ("queued", "Wellen", d.name, size))
+                darkroom.run_job(job["id"])
+            job = darkroom.read_job(job["id"])
+            self.assertEqual((job["state"], job.get("error")), ("done", None))
+            # sides that divide by 32, 8n + 1 pictures
+            self.assertEqual(got, [(f"http://api/v1/video/{end}", 160, 96, n, "24/1") for n in passes])
+            here = darkroom.job_path(job["id"])
+            self.assertEqual(sorted(f.name for f in here.iterdir()), ["job.json", "result.mp4", "result.poster.jpg"])
+            seen = darkroom.probe(here / "result.mp4")
+            self.assertEqual((seen["video"]["width"], seen["video"]["height"], seen["video"]["nb_frames"], seen["video"]["avg_frame_rate"]),
+                             (*size, "96", "24/1"))
+            self.assertAlmostEqual(float(seen["audio"]["duration"]), 4, delta=0.1)
+        for limit in ({"seconds": 2}, {"pixels": 1000}):
+            with mock.patch.dict(darkroom.VIDEO_EDITS["double"], limit):
+                self.assertEqual(self.post(action="double", video=d.name).status_code, 400)
+        with mock.patch.dict(darkroom.VIDEO_EDITS["clean"], pixels=3750):                  # too large for the model: made smaller
+            self.assertEqual(self.post(action="clean", video=d.name).get_json()[0]["result_size"], [74, 50])
+        with mock.patch.dict(darkroom.VIDEO_EDITS["clean"], all=96 * 3750):               # too much for one pass
+            self.assertEqual(self.post(action="clean", video=d.name).get_json()[0]["result_size"], [74, 50])
+
+    def test_the_passes_of_a_long_video_overlap(self):
+        for count in (5, 121, 122, 200, 480, 961):
+            cuts = darkroom.edit_cuts(count, 121)
+            self.assertEqual((cuts[0][0], cuts[-1][1]), (0, count))
+            self.assertLessEqual(max(b - a for a, b in cuts), 121)
+            self.assertTrue(all(a[1] - b[0] == darkroom.EDIT_FADE for a, b in zip(cuts, cuts[1:])), cuts)
+
     def test_music_refuses_what_it_cannot_make(self):
         for form in ({"model": "song", "style": "pop"}, {"model": "song", "lyrics": "la"}, {"model": "nope"},
                      {"model": "instrumental"}, {"model": "instrumental", "category": "sfx", "style": "film"},
@@ -3537,6 +3588,28 @@ class ImageClips(unittest.TestCase):
             self.assertEqual(self.node(ran[0], "LoadVideo", "Load Video")["inputs"]["file"], "llmctl-api/x.mp4")
             for bad in ({}, {"video": (io.BytesIO(b"x"), "a.mp4"), "multiplier": "9"}):
                 self.assertEqual(client.post("/v1/video/smooth", data=bad).status_code, 400)
+
+    def test_the_video_edits_fill_their_workflows(self):
+        from unittest import mock
+        ran = []
+        client = images.app.test_client()
+        with mock.patch.object(images.ARGS, "api", str(ROOT / "comfyui" / "api"), create=True), \
+             mock.patch.object(images, "missing_models", return_value=[]), \
+             mock.patch.object(images, "upload", return_value="llmctl-api/x.mp4"), \
+             mock.patch.object(images, "made_video", side_effect=lambda g: ran.append(g) or b"made"):
+            for what, (name, _) in images.VIDEO_EDITS.items():
+                ran.clear()
+                video = lambda: {"video": (io.BytesIO(b"x"), "a.mp4")}
+                r = client.post(f"/v1/video/{what}", data={**video(), "seed": "7"})
+                self.assertEqual((r.status_code, r.data, r.headers["X-Model"], r.headers["X-Seed"]), (200, b"made", name, "7"))
+                self.assertEqual(self.node(ran[0], "LoadVideo", "Load Video")["inputs"]["file"], "llmctl-api/x.mp4")
+                self.assertEqual([n["inputs"]["noise_seed"] for n in ran[0].values() if n["class_type"] == "RandomNoise"], [7])
+                self.assertTrue(self.node(ran[0], "PrimitiveStringMultiline", "Prompt")["inputs"]["value"])        # its own
+                client.post(f"/v1/video/{what}", data={**video(), "prompt": "a red boat"})
+                self.assertEqual(self.node(ran[1], "PrimitiveStringMultiline", "Prompt")["inputs"]["value"], "a red boat")
+                self.assertEqual(client.post(f"/v1/video/{what}", data={}).status_code, 400)
+                self.assertEqual(client.post(f"/v1/video/{what}", data={**video(), "seed": "x"}).status_code, 400)
+            self.assertEqual(client.post("/v1/video/other", data={"video": (io.BytesIO(b"x"), "a.mp4")}).status_code, 404)
 
     def test_the_clip_takes_the_pictures_shape(self):
         self.assertEqual(images.clip_size(None, self.png(1280, 720)), (1280, 704))

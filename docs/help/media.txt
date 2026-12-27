@@ -65,3 +65,7 @@ upscale_result-6d17321aeeb7.jpg
 variants1_input-376a0e7bedfd.jpg
 variants1_result-00186b4cba45.jpg
 variants2_result-fc8f0d30dcf6.jpg
+video_double-e9af3da86004.jpg
+video_people-73c63cf547c3.jpg
+video_people_gone-32e1c57fe8a7.jpg
+video_small-b3376e5ab4d2.jpg
