@@ -981,6 +981,19 @@ either: over 22 prompts (prose, code, German, a code review, behind a long text;
 two starts each, alternating, 2026-12-19) the mean differs by 0.1 %, and two
 requests at once come at 151 t/s with and without it.
 
+Since 0.24.0 there is a 5-bit checkpoint too
+([peonist-ai/halogen-qwen4-35b-a3b-ht5](https://huggingface.co/peonist-ai/halogen-qwen4-35b-a3b-ht5),
+23.4 GB), by its makers closer to the original (the same top token 92.3 % of the
+time against 89.4 %). Measured 2026-12-28 on 0.25.0 and not taken:
+
+| | 4 bits (`qwen4-halogen`) | 5 bits | 5 bits, `HALOGEN_DRAFTER=mtp` |
+| --- | --- | --- | --- |
+| C/C++ coding test, `--reasoning high`, three runs | 84.6 (74–92) | 85.0 (80–89) | — |
+| time a task | **100 s** | 137 s | — |
+| decode prose / code (t/s) | **92 / 151** | 66 / 138 | 83 / 128 |
+| two requests at once (t/s) | **153** | 114 | 130 |
+| prefill 26K tokens (t/s) | 4041 | 4100 | 4055 |
+
 ## The gufo backend
 
 [gufo](https://github.com/gufo-org/gufo) (MIT) is an inference engine written
@@ -1219,6 +1232,11 @@ warm: prompts 3–8 % faster (3105 against 3010 t/s at 1K, 4244 against 3987 at 
 token of a follow-up comes after 64 instead of 139 ms (mean); on `flash` after 114
 instead of 196, on `qwen-halogen` after 137 instead of 376 (one run each, the same
 answers, decode as fast).
+halogen 0.25.0 (Loom packages for audio, speech recognition, pictures and 3D; one
+wording for a prompt over the context; an image half the size): measured 2026-12-28,
+`qwen4-halogen` twice, alternating with 0.24.2: the same answers, byte for byte, at
+the same speed. `flash` and `qwen-halogen` (one run each) give the same answers as on
+0.24.2 four days before, about as fast.
 gufo 0.43.0 (0.42–0.43: LoRA, further models, fixes): all three gufo models the
 same answers, image descriptions and streamed `/v1/messages`, byte for byte
 (measured 2026-12-18, three runs of flash-gufo, two of the others, alternating
