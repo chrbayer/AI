@@ -16,3 +16,7 @@ __pycache__/
 .idea/
 *.swp
 *.swo
+
+# Notes and scratch files of the agents working here
+/MEMORY.md
+/build/agent/
