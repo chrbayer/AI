@@ -482,7 +482,7 @@ $ llmctl probe-reasoning
   MODEL       CONFIGURED  TEMPLATE    READS
   qwen        toggle      toggle      enable_thinking
   qwen        effort      effort      enable_thinking, reasoning_effort  [qwen3.8-unc.jinja]
-  muse        effort      effort      reasoning_strength
+  muse        effort      effort      reasoning_effort
   minimax     unknown     -           not downloaded
 ```
 
@@ -600,13 +600,22 @@ kept for. The same prompt in English accepts 54 % and reaches 10.34 t/s — lang
 alone nearly doubles the gain, so an English benchmark would badly overstate what
 this box does in practice.
 
-Size ratio is what decides it, not the quant level. Muse has neither an MTP head
-nor a small sibling, so the only draft available is a coarser copy of itself —
-Q2_K at 10.7 GB against 29.6 GB, a ratio of 1:2.8 where the working cases sit at
-1:10 to 1:44. It loses: 7.73 t/s plain against 7.47 (n-max 2) and 7.13 (n-max 3),
-despite 58 % acceptance, because a 30B draft also runs a full attention pass per
-proposal on top of its bandwidth cost. Muse therefore declares no `spec_args`, and
-the 10.7 GB file was deleted rather than kept.
+Size ratio is what decides it, not the quant level. Muse-Glimmer 1.0 had neither an
+MTP head nor a small sibling, so the only draft was a coarser copy of itself — Q2_K at
+10.7 GB against 29.6 GB, a ratio of 1:2.8 where the working cases sit at 1:10 to 1:44.
+It lost: 7.73 t/s plain against 7.47 (n-max 2) and 7.13 (n-max 3), despite 58 %
+acceptance. Muse-Glimmer 1.5 comes with a DFlash2 drafter of its own (1.6 GB, 1:19),
+and `muse` uses it, 7 tokens at a time:
+
+| drafted tokens | prose | code | a picture described |
+| --- | --- | --- | --- |
+| none | 7.9 t/s | 7.9 | 7.9 |
+| 3 | 10.8 | 18.7 | **17.0** |
+| **7** | **10.9** | **22.5** | 12.2 |
+| 15 | 9.8 | 21.7 | 9.6 |
+
+(Q8_0, llama.cpp v1.3.0, Vulkan, one run each, 2027-01-01.) This drafter takes pictures
+too, unlike `draft-simple` below.
 
 **Never a separate draft model on an MoE.** Measured on `qwen-moe`: 44.58 t/s plain
 against 4.55 t/s with a draft, a tenfold loss. An MoE reads only its active experts
@@ -1237,6 +1246,9 @@ wording for a prompt over the context; an image half the size): measured 2026-12
 `qwen4-halogen` twice, alternating with 0.24.2: the same answers, byte for byte, at
 the same speed. `flash` and `qwen-halogen` (one run each) give the same answers as on
 0.24.2 four days before, about as fast.
+halogen 0.27.1 (0.26–0.27: it reconnects when the server loses the engine, Loom
+LoRAs): measured 2027-01-01, `qwen4-halogen` twice, alternating with 0.25.0: the same
+answers, byte for byte, at the same speed.
 gufo 0.43.0 (0.42–0.43: LoRA, further models, fixes): all three gufo models the
 same answers, image descriptions and streamed `/v1/messages`, byte for byte
 (measured 2026-12-18, three runs of flash-gufo, two of the others, alternating
@@ -1251,6 +1263,11 @@ alternating with 0.44.0. It writes prose at 47–48 against 43–44 t/s, code at
 against 77–81, and reads 26K at 1711–1715 against 1640–1656. `flash-gufo-unc` gains
 as much (one run), `qwen-gufo` runs as before (one run each). All test answers are
 the same, byte for byte.
+gufo 0.46.0 (faster Flash-Next and picture reading, a stricter command line): measured
+2027-01-01, two runs each, alternating with 0.45.0. `flash-gufo` writes prose at 50
+against 45 t/s and code at 91–93 against 87–88, `qwen-gufo` 2–3 % faster. The text
+answers are the same, byte for byte; pictures are described in other words (once with a
+Chinese word in the German, in none of 40 further descriptions).
 
 `flash-gufo-unc` is the uncensored Flash-Next on gufo: vmlinux's Q4 Mix of
 orcarouter's Qwen3.8-Flash-Next-Uncensored (one file, 110 GB), with the MTP
@@ -3640,7 +3657,7 @@ them are served by the Vulkan build — the ROCm build is opt-in per model
 - **qwen4-moe** — Qwen4-35B-A3B MoE (stock), unsloth Q8_0, 256K ctx, mmproj available; needs llama.cpp v1.1.1. Its 22 GB n-gram table is read from the SSD (`--lazy-mode on`, 21 GB less memory at the same speed), its own MTP head drafts two tokens (prose 47 / code 58 t/s against 44 plain); 63 GB at start. Reasoning effort low / high / xhigh. In the [coding test](#cc-coding-test-llmctl-eval) 80 against `flash`'s 96
 - **qwen** — Qwen3.8-27B uncensored (HauhauCS), Q8_K_P, 64K ctx, mmproj available; drafts its own tokens from the MTP head in the GGUF (~2.1×), and runs `templates/qwen3.8-unc.jinja` for the uncensored system default. Replaced the 3.6-27B entry, which it supersedes outright
 - **qwen-vl** — Qwen3-VL-8B vision-language uncensored, Q8_0, 8K ctx, mmproj available
-- **muse** — Muse-Glimmer-30B abliterated aggressive (Meta base, agentic), Q8_0, 128K ctx, mmproj available
+- **muse** — Muse-Glimmer-1.5-30B uncensored (AtomicChat; Meta base, agentic), Q8_0, 128K ctx, mmproj available; needs llama.cpp v1.3.0. Drafted by its own DFlash2 drafter (prose 11 / code 22 t/s against 8). Thinks at length. In the [coding test](#cc-coding-test-llmctl-eval) 92 at ~340 s a task (one run) against `flash`'s 96 at 419 s
 - **gemma** — Gemma-4-31B-it uncensored, Q8_0, 128K ctx (uncensored); vision via the stock repo's mmproj, drafted by gemma-4-E2B (~1.8×)
 - **gemma-moe** — Gemma-4-26B-A4B-it MoE uncensored, Q8_0, 128K ctx (uncensored); vision via the stock repo's mmproj, no speculation (MoE)
 - **minimax** — MiniMax-M2.7, UD-IQ3_S, 64K ctx
